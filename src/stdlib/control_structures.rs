@@ -168,23 +168,19 @@ pub fn add_control_structures_functions(scope: &dyn Scope) {
         ],
         true,
         Box::new(|scope: &Arc<dyn Scope>, p: &Vec<Value>| {
-            let pipe_key = match &p[0] {
-                Value::Symbol(symbol) => symbol.name().to_string(),
-                other => return Err(FlError::new(format!("Not a symbol: {:?}", other))),
-            };
+            let pipe_key = &p[0].as_identifier()?;
             let local_scope: Arc<dyn Scope> =
                 Arc::new(MapScope::new(Some(Arc::clone(scope))));
-            let mut value = Value::Nil;
             for expression in &p[1..] {
-                value = expression.evaluate(&local_scope)?;
+                let value = expression.evaluate(&local_scope)?;
                 let _ = local_scope.put(&pipe_key, value.clone());
             }
-            Ok(value)
+            Ok(local_scope.get(pipe_key))
         }),
         vec![
             Sample::new("(pipeline x 1)", "1"),
-            Sample::new("(pipeline x 1 (+ x 1) (* x 10))", "20"),
-            Sample::new("(pipeline x 1 (/ x 0) 3)", "Error: division by 0"),
+            Sample::new("(pipeline y 2 (+ y 3) (* y 10))", "50"),
+            Sample::new("(pipeline z 1 (/ z 0) 3)", "Error: division by 0"),
         ],
     );
 

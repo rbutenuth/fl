@@ -26,7 +26,7 @@ impl Engine {
             Box::new(|scope: &Arc<dyn Scope>, p: &Vec<Value>| {
                 match &p[0] {
                     Value::Parameter(p) => p.quote(scope),
-//                    Value::Lazy(lazy) => Ok(lazy.original_expression()),
+                    Value::Lazy(lazy) => Ok(lazy.original_expression()),
                     x => Ok(x.clone()),
                 }
             }),

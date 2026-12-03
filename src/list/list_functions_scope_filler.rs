@@ -272,11 +272,8 @@ pub fn add_list_functions(scope: &dyn Scope) {
         vec![Sample::new("(sub-list '(1 2 3 4 5 6 7 8 9) 2 5)", "(3 4 5)")]);
 
 
-/* TODO:
+// TODO: sort (with comparator)
 
-sort (with comparator)
-
- */
 }
 
 /*

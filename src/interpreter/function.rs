@@ -20,6 +20,7 @@ where
     }
 }
 
+#[derive(Clone)]
 pub struct Parameter {
     name: String,
     comment: String,
@@ -92,6 +93,10 @@ impl Parameter {
             types = ValueTypes::ALL;
         }
         Ok(Parameter::new(name, comment, types, eager))
+    }
+
+    pub fn get_name(&self) -> String {
+        self.name.clone()
     }
 
     fn check(&self, value: &Value) -> Result<(), FlError> {
@@ -256,7 +261,7 @@ impl FlFunction {
                 .get(i)
                 .or(self.parameters.last())
                 .map_or(false, |p| p.eager);
-            parameters.push(if eager { argument.evaluate(scope)? } else { Self::make_lazy(argument, scope) });
+            parameters.push(if eager { argument.evaluate(scope)? } else { argument });
         }
         self.call(scope, parameters)
     }

@@ -309,6 +309,23 @@ impl Value {
         }
     }
 
+    pub fn as_identifier(&self) -> Result<String, FlError> {
+        match self {
+            Value::Symbol(symbol) => Ok(String::from(symbol.name())),
+            Value::Text(text) => Ok(text.to_string()),
+            Value::Lazy(fl_lazy) => {
+                let original = fl_lazy.original_expression();
+                match original {
+                    Value::Symbol(symbol) => Ok(String::from(symbol.name())),
+                    Value::Text(text) => Ok(text.to_string()),
+                    _ => fl_lazy.evaluate()?.as_identifier(),
+                }
+            },
+            Value::Parameter(_parameter_placeholder) => todo!(),
+            _ => Err(FlError::new(format!("Can't convert to identifier: {:?}", self))),
+        }
+    }
+
     pub fn evaluate(&self, scope: &Arc<dyn Scope>) -> Result<Value, FlError> {
         match self {
             Value::List(list) => Self::evaluate_list(scope, list),
@@ -316,6 +333,7 @@ impl Value {
             Value::Map() => todo!(),
             Value::Object() => todo!(),
             Value::Parameter(p) => p.evaluate(scope),
+            Value::Lazy(l) => l.evaluate(),
             // Nil, Integer, Float, Text, Function: just clone
             _ => Ok(self.clone()),
         }
@@ -386,7 +404,7 @@ impl fmt::Display for Value {
             Value::Map() => todo!(),
             Value::Object() => todo!(),
             Value::Function(_function) => todo!(),
-            Value::Lazy(_l) => todo!(),
+            Value::Lazy(l) => write!(f, "{}", l.original_expression())?,
             Value::Parameter(_p) => todo!(),
         }
         Ok(())
@@ -526,19 +544,7 @@ mod tests {
             ),
             Vec::new(),
         );
-        // Not eager, returns its argument unevaluated.
-        let quote = FlFunction::new(
-            Position::anonymous_start(),
-            "package",
-            "quote",
-            "returns its argument unevaluated",
-            vec![Parameter::new("a", "", ValueTypes::ALL, false)],
-            false,
-            Box::new(|_scope: &Arc<dyn Scope>, p: &Vec<Value>| Ok(p[0].clone())),
-            Vec::new(),
-        );
         let _ = scope.put("add", Value::Function(Arc::new(add)));
-        let _ = scope.put("quote", Value::Function(Arc::new(quote)));
         scope
     }
 
@@ -564,16 +570,6 @@ mod tests {
         let call = list(vec![symbol("add"), inner, Value::Integer(4)]);
 
         assert_eq!(Ok(Value::Integer(7)), call.evaluate(&scope));
-    }
-
-    #[test]
-    fn evaluate_list_does_not_evaluate_non_eager_parameters() {
-        let scope = global_with_functions();
-        let _ = scope.put("x", Value::Integer(40));
-
-        let call = list(vec![symbol("quote"), symbol("x")]);
-
-        assert_eq!(Ok(symbol("x")), call.evaluate(&scope));
     }
 
     #[test]

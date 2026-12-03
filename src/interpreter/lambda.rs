@@ -46,7 +46,7 @@ impl ParameterPlaceholder {
 /// Body + defining scope of a function created at runtime.
 pub struct LambdaCallable {
     code: Vec<Value>,
-    param_names: Vec<String>,
+    parameters: Vec<Parameter>,
     name_to_index: Arc<HashMap<String, usize>>,
     defining_scope: Arc<dyn Scope>,
     is_vararg: bool,
@@ -57,15 +57,14 @@ impl Callable for LambdaCallable {
         let parameters = if self.is_vararg {
             Vec::new() // TODO
         } else {
-            let parameters = Vec::with_capacity(args.len());
-
-            parameters
+//            Self::make_lazy(args[0], caller_scope);
+            args.clone()
         };
         let parameter_scope = ParameterScope::new(self.defining_scope.clone(), self.name_to_index.clone(), parameters);
 
         let local: Arc<dyn Scope> = Arc::new(MapScope::new(Some(Arc::clone(&self.defining_scope))));
-        for (name, value) in self.param_names.iter().zip(args) {
-            local.define(name, value.clone())?;
+        for (parameter, value) in self.parameters.iter().zip(args) {
+            local.define(parameter.get_name().as_str(), value.clone())?;
         }
         let arc_scope: Arc<dyn Scope> = Arc::new(parameter_scope);
         let mut result = Value::Nil;
@@ -148,7 +147,7 @@ fn lambda(scope: &Arc<dyn Scope>, p: &Vec<Value>) -> Result<Value, FlError> {
     }
     let callable = LambdaCallable {
         code: compile_all(&p[1..], &name_to_index),
-        param_names: names,
+        parameters: parameters.clone(),
         name_to_index: Arc::new(name_to_index),
         defining_scope: Arc::clone(scope),
         is_vararg,
