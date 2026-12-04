@@ -206,7 +206,7 @@ pub fn add_lambda_functions(scope: &dyn Scope) {
             Sample::new("((lambda (x y) (+ x y)) 1 2)", "3"),
             Sample::new("((lambda () 42))", "42"),
             Sample::new("(pipeline y 10 ((lambda (x) (+ x y)) 1))", "11"), // captures defining scope
-// TODO: does not work, as currying is wrong for varargs:            Sample::new("((lambda (x y...) (list x y)) 1)", "(1 ())"),
+            Sample::new("((lambda (x y...) (list x y)) 1)", "(1 ())"),
             Sample::new("((lambda (x y...) (list x y)) 1 2)", "(1 (2))"),
             Sample::new("((lambda (x y...) (list x y)) 1 2 3)", "(1 (2 3))"),
         ],

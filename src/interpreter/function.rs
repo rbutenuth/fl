@@ -279,7 +279,8 @@ impl FlFunction {
     }
 
     pub fn call(&self, scope: &Arc<dyn Scope>, parameters: Vec<Value>) -> Result<Value, FlError> {
-        let expected = self.parameters.len();
+        // Can not underflow: vararg only possible if there is at least one parameter.
+        let expected = if self.is_vararg { self.parameters.len() - 1 } else { self.parameters.len() };
         let given = parameters.len();
         // Extra (vararg) parameters beyond the declared ones are not checked.
         for (parameter, value) in self.parameters.iter().zip(&parameters) {
