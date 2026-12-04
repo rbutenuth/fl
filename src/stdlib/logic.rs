@@ -8,7 +8,9 @@ use crate::{
 use std::sync::Arc;
 
 enum Operator {
-    And, Or, Xor,
+    And,
+    Or,
+    Xor,
 }
 
 impl Operator {
@@ -17,15 +19,38 @@ impl Operator {
             Operator::And => left && right,
             Operator::Or => left || right,
             Operator::Xor => left ^ right,
-            }
         }
     }
+}
 
 fn unlazy(value: Value) -> Value {
     match value {
         Value::Lazy(v) => v.original_expression(),
         other => other,
     }
+}
+
+/// Register a function with one eager parameter that returns 1 if `test` accepts the
+/// evaluated value and 0 otherwise.
+fn add_type_predicate(
+    scope: &dyn Scope,
+    name: &str,
+    comment: &str,
+    test: fn(&Value) -> bool,
+    samples: Vec<Sample>,
+) {
+    FlFunction::put_in_scope(
+        scope,
+        "logic",
+        name,
+        comment,
+        vec![Parameter::new_from_spec("value", "Value to check", "E").unwrap()],
+        false,
+        Box::new(move |_scope: &Arc<dyn Scope>, p: &Vec<Value>| {
+            Ok(Value::Integer(if test(&p[0]) { 1 } else { 0 }))
+        }),
+        samples,
+    );
 }
 
 pub fn add_logic_functions(scope: &dyn Scope) {
@@ -51,25 +76,100 @@ pub fn add_logic_functions(scope: &dyn Scope) {
         ],
     );
 
-    FlFunction::put_in_scope(
-        &*scope,
-        "logic",
+    add_type_predicate(
+        scope,
         "is-symbol",
         "Is the value a symbol?",
-        vec![Parameter::new_from_spec("value", "Symbol?", "L").unwrap()],
-        false,
-        Box::new(|scope: &Arc<dyn Scope>, p: &Vec<Value>| {
-            Ok(match unlazy(p[0].clone()) {
-                Value::Symbol(_) => Value::Integer(1),
-                _ => Value::Integer(0),
-            })
-        }),
+        |v| matches!(v, Value::Symbol(_)),
         vec![
-            Sample::new("(is-symbol foo)", "1"),
+            Sample::new("(is-symbol 'foo)", "1"),
             Sample::new("(is-symbol \"foo\")", "0"),
             Sample::new("(is-symbol '(a b))", "0"),
             Sample::new("(is-symbol (+ 3 4))", "0"),
             Sample::new("(is-symbol 42)", "0"),
+        ],
+    );
+
+    add_type_predicate(
+        scope,
+        "is-integer",
+        "Is the value an integer?",
+        |v| matches!(v, Value::Integer(_)),
+        vec![
+            Sample::new("(is-integer 42)", "1"),
+            Sample::new("(is-integer 4.2)", "0"),
+            Sample::new("(is-integer (+ 3 4))", "1"),
+            Sample::new("(is-integer \"42\")", "0"),
+        ],
+    );
+
+    add_type_predicate(
+        scope,
+        "is-double",
+        "Is the value a double (floating point number)?",
+        |v| matches!(v, Value::Float(_)),
+        vec![
+            Sample::new("(is-double 4.2)", "1"),
+            Sample::new("(is-double 42)", "0"),
+            Sample::new("(is-double (/ 3.0 2))", "1"),
+        ],
+    );
+
+    add_type_predicate(
+        scope,
+        "is-number",
+        "Is the value a number (integer or double)?",
+        |v| matches!(v, Value::Integer(_) | Value::Float(_)),
+        vec![
+            Sample::new("(is-number 42)", "1"),
+            Sample::new("(is-number 4.2)", "1"),
+            Sample::new("(is-number \"42\")", "0"),
+        ],
+    );
+
+    add_type_predicate(
+        scope,
+        "is-string",
+        "Is the value a string?",
+        |v| matches!(v, Value::Text(_)),
+        vec![
+            Sample::new("(is-string \"foo\")", "1"),
+            Sample::new("(is-string 42)", "0"),
+            Sample::new("(is-string '(a b))", "0"),
+        ],
+    );
+
+    add_type_predicate(
+        scope,
+        "is-list",
+        "Is the value a list?",
+        |v| matches!(v, Value::List(_)),
+        vec![
+            Sample::new("(is-list '(a b))", "1"),
+            Sample::new("(is-list 42)", "0"),
+            Sample::new("(is-list \"foo\")", "0"),
+        ],
+    );
+
+    add_type_predicate(
+        scope,
+        "is-object",
+        "Is the value an object?",
+        |v| matches!(v, Value::Object()),
+        vec![
+            Sample::new("(is-object 42)", "0"),
+            Sample::new("(is-object '(a b))", "0"),
+        ],
+    );
+
+    add_type_predicate(
+        scope,
+        "is-map",
+        "Is the value a map?",
+        |v| matches!(v, Value::Map()),
+        vec![
+            Sample::new("(is-map 42)", "0"),
+            Sample::new("(is-map '(a b))", "0"),
         ],
     );
 }
