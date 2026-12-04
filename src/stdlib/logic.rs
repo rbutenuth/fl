@@ -23,12 +23,25 @@ impl Operator {
     }
 }
 
-fn unlazy(value: Value) -> Value {
-    match value {
-        Value::Lazy(v) => v.original_expression(),
-        other => other,
+fn compute(operator: Operator, values: &Vec<Value>, scope:&Arc<dyn Scope>) -> Result<Value, FlError> {
+    let mut acc = matches!(operator, Operator::And);
+    for value in values {
+        // short circuit evaluation for "and" and "or"
+        if matches!(operator, Operator::And) && !acc {
+            return Ok(Value::Integer(0))
+        }
+        if matches!(operator, Operator::Or) && acc {
+            return Ok(Value::Integer(1))
+        }
+        match operator {
+            Operator::And => acc &= Engine::evaluate_to_boolean(&value.evaluate(scope)?, scope)?,
+            Operator::Or => acc |= Engine::evaluate_to_boolean(&value.evaluate(scope)?, scope)?,
+            Operator::Xor => acc ^= Engine::evaluate_to_boolean(&value.evaluate(scope)?, scope)?,
+        }
     }
+    return Ok(Value::Integer(if acc { 1 } else {0 }))
 }
+
 
 /// Register a function with one eager parameter that returns 1 if `test` accepts the
 /// evaluated value and 0 otherwise.
@@ -172,4 +185,55 @@ pub fn add_logic_functions(scope: &dyn Scope) {
             Sample::new("(is-map '(a b))", "0"),
         ],
     );
+
+        FlFunction::put_in_scope(
+        &*scope,
+        "logic",
+        "and",
+        "Logical and of values, uses lazy short circuit evaluation.",
+        vec![Parameter::new_from_spec("value", "Values to and", "").unwrap()],
+        true,
+        Box::new(|scope: &Arc<dyn Scope>, p: &Vec<Value>| compute(Operator::And, p, scope)),
+        vec![
+            Sample::new("(and 1 1)", "1"), 
+            Sample::new("(and 1 0)", "0"),
+            Sample::new("(and)", "1"),
+            Sample::new("(and 0 (/ 1 0))", "0"), // no error, short circuit evaluation
+            Sample::new("(and (/ 1 0) 0)", "Error: division by 0"),
+        ],
+    );
+
+        FlFunction::put_in_scope(
+        &*scope,
+        "logic",
+        "or",
+        "Logical or of values, uses lazy short circuit evaluation.",
+        vec![Parameter::new_from_spec("value", "Values to or", "").unwrap()],
+        true,
+        Box::new(|scope: &Arc<dyn Scope>, p: &Vec<Value>| compute(Operator::Or, p, scope)),
+        vec![
+            Sample::new("(or 1 1)", "1"), 
+            Sample::new("(or 1 0)", "1"),
+            Sample::new("(or 0 1)", "1"),
+            Sample::new("(or)", "0"),
+            Sample::new("(or 1 (/ 1 0))", "1"), // no error, short circuit evaluation
+            Sample::new("(or (/ 1 0) 0)", "Error: division by 0"),
+        ],
+    );
+
+        FlFunction::put_in_scope(
+        &*scope,
+        "logic",
+        "xor",
+        "Logical xor of values.",
+        vec![Parameter::new_from_spec("value", "Values to xor", "").unwrap()],
+        true,
+        Box::new(|scope: &Arc<dyn Scope>, p: &Vec<Value>| compute(Operator::Xor, p, scope)),
+        vec![
+            Sample::new("(xor 1 1)", "0"), 
+            Sample::new("(xor 1 0)", "1"),
+            Sample::new("(xor)", "0"),
+        ],
+    );
+
 }
