@@ -403,7 +403,7 @@ impl fmt::Display for Value {
             Value::Text(text) => write!(f, "\"{}\"", text)?,
             Value::Map() => todo!(),
             Value::Object() => todo!(),
-            Value::Function(_function) => todo!(),
+            Value::Function(function) => write!(f, "<function {}>", function.get_name())?,
             Value::Lazy(l) => write!(f, "{}", l.original_expression())?,
             Value::Parameter(_p) => todo!(),
         }

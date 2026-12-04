@@ -209,6 +209,7 @@ pub fn add_lambda_functions(scope: &dyn Scope) {
             Sample::new("((lambda (x y...) (list x y)) 1)", "(1 ())"),
             Sample::new("((lambda (x y...) (list x y)) 1 2)", "(1 (2))"),
             Sample::new("((lambda (x y...) (list x y)) 1 2 3)", "(1 (2 3))"),
+            Sample::new("(((lambda (x y) (+ x y)) 1) 2)", "3"), // Currying
         ],
     );
 }

@@ -35,7 +35,7 @@ impl Parameter {
         name: impl Into<String>,
         comment: impl Into<String>,
         types: impl Into<ValueTypes>,
-        eager: bool
+        eager: bool,
     ) -> Self {
         Parameter {
             name: name.into(),
@@ -109,22 +109,16 @@ impl Parameter {
         } else {
             let type_with_error = value.as_value_type();
             match type_with_error {
-                Ok(value_type) => {
-                    Err(FlError::new(format!(
-                        "Parameter {} expects {}, but got {:?}",
-                        self.name,
-                        self.types,
-                        value_type
-                    )))
-                },
-                Err(error) => {
-                    Err(FlError::new(format!(
-                        "Parameter {} expects {}, but got <error> ({})",
-                        self.name,
-                        self.types,
-                        error.message()
-                    )))
-                },
+                Ok(value_type) => Err(FlError::new(format!(
+                    "Parameter {} expects {}, but got {:?}",
+                    self.name, self.types, value_type
+                ))),
+                Err(error) => Err(FlError::new(format!(
+                    "Parameter {} expects {}, but got <error> ({})",
+                    self.name,
+                    self.types,
+                    error.message()
+                ))),
             }
         }
     }
@@ -245,16 +239,25 @@ impl FlFunction {
             caller.column(),
         );
         let name = name.into();
-        let f = Self::new(position, package, name.clone(), comment, parameters, is_vararg, callable, samples);
+        let f = Self::new(
+            position,
+            package,
+            name.clone(),
+            comment,
+            parameters,
+            is_vararg,
+            callable,
+            samples,
+        );
         scope.put(&name, Value::Function(Arc::new(f))).unwrap();
     }
 
     /// Evaluate the eager arguments in `scope`, then call the function.
     /// Arguments of non-eager parameters are passed as they are. Arguments beyond
-    /// the declared parameters (vararg) are evaluated when the last parameter 
+    /// the declared parameters (vararg) are evaluated when the last parameter
     /// is eager.
     pub fn evaluate_arguments_and_call(
-        &self,
+        self: &Arc<Self>,
         scope: &Arc<dyn Scope>,
         arguments: Vec<Value>,
     ) -> Result<Value, FlError> {
@@ -265,7 +268,11 @@ impl FlFunction {
                 .get(i)
                 .or(self.parameters.last())
                 .map_or(false, |p| p.eager);
-            parameters.push(if eager { argument.evaluate(scope)? } else { argument });
+            parameters.push(if eager {
+                argument.evaluate(scope)?
+            } else {
+                argument
+            });
         }
         self.call(scope, parameters)
     }
@@ -278,9 +285,55 @@ impl FlFunction {
         }
     }
 
-    pub fn call(&self, scope: &Arc<dyn Scope>, parameters: Vec<Value>) -> Result<Value, FlError> {
+    fn create_curry_function(
+        self: &Arc<Self>,
+        scope: &Arc<dyn Scope>,
+        parameters: Vec<Value>,
+        expected: usize
+    ) -> Result<Value, FlError> {
+        let missing = expected - parameters.len();
+        // The specs of the parameters not yet given. For a vararg function this includes
+        // the vararg parameter, so the curried function is still a valid vararg function.
+        let missing_parameters: Vec<Parameter> = self.parameters[parameters.len()..].to_vec();
+
+        // The arguments already given: eager ones are already evaluated, all others become lazy.
+        let given_arguments: Vec<Value> = parameters
+            .iter()
+            .zip(&self.parameters)
+            .map(|(value, spec)| {
+                if spec.eager {
+                    value.clone()
+                } else {
+                    Self::make_lazy(value.clone(), scope)
+                }
+            })
+            .collect();
+
+        let function = Arc::clone(self);
+        Ok(Value::Function(Arc::new(Self::new(
+            self.position.clone(),
+            self.package.clone(),
+            format!("{}-curry-{}", self.name, missing),
+            self.comment.clone(),
+            missing_parameters,
+            self.is_vararg,
+            Box::new(move |scope: &Arc<dyn Scope>, p: &Vec<Value>| {
+                // The given arguments come first, followed by the ones of this call.
+                let mut all = given_arguments.clone();
+                all.extend(p.iter().cloned());
+                function.call(scope, all)
+            }),
+            Vec::new(),
+        ))))
+    }
+
+    pub fn call(self: &Arc<Self>, scope: &Arc<dyn Scope>, parameters: Vec<Value>) -> Result<Value, FlError> {
         // Can not underflow: vararg only possible if there is at least one parameter.
-        let expected = if self.is_vararg { self.parameters.len() - 1 } else { self.parameters.len() };
+        let expected = if self.is_vararg {
+            self.parameters.len() - 1
+        } else {
+            self.parameters.len()
+        };
         let given = parameters.len();
         // Extra (vararg) parameters beyond the declared ones are not checked.
         for (parameter, value) in self.parameters.iter().zip(&parameters) {
@@ -292,7 +345,7 @@ impl FlFunction {
         if given == expected {
             self.callable.call(scope, &parameters)
         } else if given < expected {
-            Err(FlError::new("TODO: Currying"))
+            self.create_curry_function(scope, parameters, expected)
         } else {
             if self.is_vararg {
                 self.callable.call(scope, &parameters)
@@ -326,9 +379,9 @@ pub fn evaluate_to_float(scope: &Arc<dyn Scope>, value: Value) -> Result<f64, Fl
 mod tests {
     use super::*;
     use crate::ValueType;
+    use crate::interpreter::Symbol;
     use crate::interpreter::scope::MapScope;
     use std::sync::Arc;
-    use crate::interpreter::Symbol;
 
     struct First;
 
@@ -338,8 +391,8 @@ mod tests {
         }
     }
 
-    fn function(is_vararg: bool) -> FlFunction {
-        FlFunction::new(
+    fn function(is_vararg: bool) -> Arc<FlFunction> {
+        Arc::new(FlFunction::new(
             Position::anonymous_start(),
             "some package",
             "first",
@@ -348,7 +401,7 @@ mod tests {
             is_vararg,
             Box::new(First),
             Vec::new(),
-        )
+        ))
     }
 
     #[test]
@@ -356,6 +409,33 @@ mod tests {
         let scope: Arc<dyn Scope> = Arc::new(MapScope::new(None));
 
         let result = function(false).call(&scope, vec![Value::Integer(7)]);
+
+        assert_eq!(Ok(Value::Integer(7)), result);
+    }
+
+    #[test]
+    fn too_few_parameters_create_a_curried_function() {
+        let scope: Arc<dyn Scope> = Arc::new(MapScope::new(None));
+        let subtract = Arc::new(FlFunction::new(
+            Position::anonymous_start(),
+            "p",
+            "subtract",
+            "",
+            vec![
+                Parameter::new("a", "", ValueTypes::ALL, true),
+                Parameter::new("b", "", ValueTypes::ALL, true),
+            ],
+            false,
+            Box::new(|_scope: &Arc<dyn Scope>, p: &Vec<Value>| match (&p[0], &p[1]) {
+                (Value::Integer(a), Value::Integer(b)) => Ok(Value::Integer(a - b)),
+                _ => Err(FlError::new("integers expected")),
+            }),
+            Vec::new(),
+        ));
+
+        let curried = subtract.call(&scope, vec![Value::Integer(10)]).unwrap();
+        let Value::Function(curried) = curried else { panic!("expected a function") };
+        let result = curried.call(&scope, vec![Value::Integer(3)]);
 
         assert_eq!(Ok(Value::Integer(7)), result);
     }
@@ -381,29 +461,44 @@ mod tests {
     #[test]
     fn closure_as_callable_doubles_numbers() {
         let scope: Arc<dyn Scope> = Arc::new(MapScope::new(None));
-        let multiply_by_2 = FlFunction::new(
+        let multiply_by_2 = Arc::new(FlFunction::new(
             Position::anonymous_start(),
             "some package",
             "multiply_by_2",
             "multiplies a number by 2",
-            vec![Parameter::new("n", "an integer or a float", ValueTypes::NUMBER, true)],
+            vec![Parameter::new(
+                "n",
+                "an integer or a float",
+                ValueTypes::NUMBER,
+                true,
+            )],
             false,
-            Box::new(|_scope: &Arc<dyn Scope>, parameters: &Vec<Value>| match &parameters[0] {
-                Value::Integer(i) => Ok(Value::Integer(i * 2)),
-                Value::Float(f) => Ok(Value::Float(f * 2.0)),
-                other => Err(FlError::new(format!(
-                    "expected integer or float, got {:?}",
-                    other
-                ))),
-            }),
-            Vec::new()
-        );
+            Box::new(
+                |_scope: &Arc<dyn Scope>, parameters: &Vec<Value>| match &parameters[0] {
+                    Value::Integer(i) => Ok(Value::Integer(i * 2)),
+                    Value::Float(f) => Ok(Value::Float(f * 2.0)),
+                    other => Err(FlError::new(format!(
+                        "expected integer or float, got {:?}",
+                        other
+                    ))),
+                },
+            ),
+            Vec::new(),
+        ));
 
-        assert_eq!(Ok(Value::Integer(42)), multiply_by_2.call(&scope, vec![Value::Integer(21)]));
-        assert_eq!(Ok(Value::Float(3.0)), multiply_by_2.call(&scope, vec![Value::Float(1.5)]));
-        assert!(multiply_by_2
-            .call(&scope, vec![Value::Text(Arc::from("x"))])
-            .is_err());
+        assert_eq!(
+            Ok(Value::Integer(42)),
+            multiply_by_2.call(&scope, vec![Value::Integer(21)])
+        );
+        assert_eq!(
+            Ok(Value::Float(3.0)),
+            multiply_by_2.call(&scope, vec![Value::Float(1.5)])
+        );
+        assert!(
+            multiply_by_2
+                .call(&scope, vec![Value::Text(Arc::from("x"))])
+                .is_err()
+        );
         assert!(multiply_by_2.call(&scope, vec![Value::Nil]).is_err());
     }
 
@@ -430,20 +525,25 @@ mod tests {
     #[test]
     fn parameter_types_are_checked_before_the_callable_runs() {
         let scope: Arc<dyn Scope> = Arc::new(MapScope::new(None));
-        let text_only = FlFunction::new(
+        let text_only = Arc::new(FlFunction::new(
             Position::anonymous_start(),
             "some package",
             "length",
             "never called with wrong types",
             vec![Parameter::new("s", "a text", ValueType::Text, true)],
             false,
-            Box::new(|_scope: &Arc<dyn Scope>, _parameters: &Vec<Value>| -> Result<Value, FlError> {
-                Ok(Value::Nil)
-            }),
-            Vec::new()
-        );
+            Box::new(
+                |_scope: &Arc<dyn Scope>, _parameters: &Vec<Value>| -> Result<Value, FlError> {
+                    Ok(Value::Nil)
+                },
+            ),
+            Vec::new(),
+        ));
 
-        assert_eq!(Ok(Value::Nil), text_only.call(&scope, vec![Value::Text(Arc::from("x"))]));
+        assert_eq!(
+            Ok(Value::Nil),
+            text_only.call(&scope, vec![Value::Text(Arc::from("x"))])
+        );
         let error = text_only.call(&scope, vec![Value::Integer(1)]).unwrap_err();
         assert_eq!(
             FlError::new("Parameter s expects Text, but got Integer"),
@@ -454,7 +554,7 @@ mod tests {
     #[test]
     fn vararg_parameters_beyond_declared_ones_are_not_checked() {
         let scope: Arc<dyn Scope> = Arc::new(MapScope::new(None));
-        let function = FlFunction::new(
+        let function = Arc::new(FlFunction::new(
             Position::anonymous_start(),
             "p",
             "f",
@@ -462,8 +562,8 @@ mod tests {
             vec![Parameter::new("n", "a number", ValueTypes::NUMBER, true)],
             true,
             Box::new(|_scope: &Arc<dyn Scope>, parameters: &Vec<Value>| Ok(parameters[0].clone())),
-            Vec::new()
-        );
+            Vec::new(),
+        ));
 
         let result = function.call(&scope, vec![Value::Integer(1), Value::Nil]);
 
@@ -499,7 +599,10 @@ mod tests {
 
     #[test]
     fn new_from_spec_without_type_letters_accepts_everything() {
-        assert_eq!(ValueTypes::ALL, Parameter::new_from_spec("p", "", "").unwrap().types);
+        assert_eq!(
+            ValueTypes::ALL,
+            Parameter::new_from_spec("p", "", "").unwrap().types
+        );
 
         let p = Parameter::new_from_spec("p", "", "e").unwrap();
         assert_eq!(ValueTypes::ALL, p.types);
