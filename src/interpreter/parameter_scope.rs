@@ -85,7 +85,17 @@ impl Scope for ParameterScope {
     }
 
     fn entries(&self) -> Vec<ScopeEntry> {
-        // TODO: add parameter entries
-        self.map_scope.entries()
+        let mut entries: Vec<ScopeEntry> = self
+            .name_to_index
+            .iter()
+            .filter_map(|(name, &index)| {
+                self.parameters.get(index).map(|value| ScopeEntry {
+                    key: name.clone(),
+                    value: value.clone(),
+                })
+            })
+            .collect();
+        entries.extend(self.map_scope.entries());
+        entries
     }
 }
