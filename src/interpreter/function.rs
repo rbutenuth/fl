@@ -99,6 +99,10 @@ impl Parameter {
         self.name.clone()
     }
 
+    pub fn is_eager(&self) -> bool {
+        self.eager
+    }
+
     fn check(&self, value: &Value) -> Result<(), FlError> {
         if self.types.contains(value.as_value_type()?) {
             Ok(())
@@ -266,7 +270,7 @@ impl FlFunction {
         self.call(scope, parameters)
     }
 
-    fn make_lazy(value: Value, scope: &Arc<dyn Scope>) -> Value {
+    pub fn make_lazy(value: Value, scope: &Arc<dyn Scope>) -> Value {
         match value {
             Value::Lazy(lazy) => Value::Lazy(lazy),
             v if v.evaluates_to_self() => v,

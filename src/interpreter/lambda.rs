@@ -20,25 +20,25 @@ impl ParameterPlaceholder {
 
     pub fn evaluate(&self, scope: &Arc<dyn Scope>) -> Result<Value, FlError> {
         match scope.get_parameter_scope() {
-            Some(p) => { 
-                match p.get(self.index) {
-                    Value::Lazy(lazy) => lazy.evaluate(),
-                    other => Ok(other),
-                }
-             },
-            None => Err(FlError::new("did not find parameter scope (should never happen)")),
+            Some(p) => match p.get(self.index) {
+                Value::Lazy(lazy) => lazy.evaluate(),
+                other => Ok(other),
+            },
+            None => Err(FlError::new(
+                "did not find parameter scope (should never happen)",
+            )),
         }
     }
 
     pub fn quote(&self, scope: &Arc<dyn Scope>) -> Result<Value, FlError> {
         match scope.get_parameter_scope() {
-            Some(p) => { 
-                match p.get(self.index) {
-                    Value::Lazy(lazy) => Ok(lazy.original_expression()),
-                    other => Ok(other),
-                }
-             },
-            None => Err(FlError::new("did not find parameter scope (should never happen)")),
+            Some(p) => match p.get(self.index) {
+                Value::Lazy(lazy) => Ok(lazy.original_expression()),
+                other => Ok(other),
+            },
+            None => Err(FlError::new(
+                "did not find parameter scope (should never happen)",
+            )),
         }
     }
 }
@@ -53,14 +53,36 @@ pub struct LambdaCallable {
 }
 
 impl Callable for LambdaCallable {
-    fn call(&self, _caller_scope: &Arc<dyn Scope>, args: &Vec<Value>) -> Result<Value, FlError> {
-        let parameters = if self.is_vararg {
-            Vec::new() // TODO
-        } else {
-//            Self::make_lazy(args[0], caller_scope);
-            args.clone()
+    fn call(&self, caller_scope: &Arc<dyn Scope>, args: &Vec<Value>) -> Result<Value, FlError> {
+        // Eager arguments are already evaluated by the caller, all others become lazy.
+        let prepare = |arg: &Value, eager: bool| {
+            if eager { arg.clone() } else { FlFunction::make_lazy(arg.clone(), caller_scope) }
         };
-        let parameter_scope = ParameterScope::new(self.defining_scope.clone(), self.name_to_index.clone(), parameters);
+        let parameters = if self.is_vararg {
+            // The last declared parameter and all following arguments go into one list.
+            // The last declaration decides whether the list elements are lazy.
+            let fixed = self.parameters.len().saturating_sub(1);
+            let last_eager = self.parameters.last().is_some_and(|p| p.is_eager());
+            let mut parameters: Vec<Value> = args
+                .iter()
+                .take(fixed)
+                .zip(&self.parameters)
+                .map(|(arg, p)| prepare(arg, p.is_eager()))
+                .collect();
+            let rest: Vec<Value> = args.iter().skip(fixed).map(|arg| prepare(arg, last_eager)).collect();
+            parameters.push(Value::List(FlList::from_vec_values(rest)));
+            parameters
+        } else {
+            args.iter()
+                .zip(&self.parameters)
+                .map(|(arg, p)| prepare(arg, p.is_eager()))
+                .collect()
+        };
+        let parameter_scope = ParameterScope::new(
+            self.defining_scope.clone(),
+            self.name_to_index.clone(),
+            parameters,
+        );
 
         let local: Arc<dyn Scope> = Arc::new(MapScope::new(Some(Arc::clone(&self.defining_scope))));
         for (parameter, value) in self.parameters.iter().zip(args) {
@@ -86,7 +108,10 @@ fn compile_all(code: &[Value], name_to_index: &HashMap<String, usize>) -> Vec<Va
 fn compile(code: &Value, name_to_index: &HashMap<String, usize>) -> Value {
     match code {
         Value::List(list) => {
-            let elements: Vec<Value> = list.into_iter().map(|v| compile(&v, name_to_index)).collect();
+            let elements: Vec<Value> = list
+                .into_iter()
+                .map(|v| compile(&v, name_to_index))
+                .collect();
             Value::List(FlList::from_vec_values(elements))
         }
         Value::Symbol(s) => match name_to_index.get(s.name()) {
@@ -181,6 +206,9 @@ pub fn add_lambda_functions(scope: &dyn Scope) {
             Sample::new("((lambda (x y) (+ x y)) 1 2)", "3"),
             Sample::new("((lambda () 42))", "42"),
             Sample::new("(pipeline y 10 ((lambda (x) (+ x y)) 1))", "11"), // captures defining scope
+// TODO: does not work, as currying is wrong for varargs:            Sample::new("((lambda (x y...) (list x y)) 1)", "(1 ())"),
+            Sample::new("((lambda (x y...) (list x y)) 1 2)", "(1 (2))"),
+            Sample::new("((lambda (x y...) (list x y)) 1 2 3)", "(1 (2 3))"),
         ],
     );
 }
