@@ -1,6 +1,5 @@
 use crate::FlError;
 use crate::interpreter::function::{Parameter, Sample};
-use crate::interpreter::scope::MapScope;
 use crate::{
     Value,
     interpreter::{Engine, FlFunction, Scope},
@@ -11,16 +10,6 @@ enum Operator {
     And,
     Or,
     Xor,
-}
-
-impl Operator {
-    pub fn execute(&self, left: bool, right: bool) -> bool {
-        match self {
-            Operator::And => left && right,
-            Operator::Or => left || right,
-            Operator::Xor => left ^ right,
-        }
-    }
 }
 
 fn compute(operator: Operator, values: &Vec<Value>, scope:&Arc<dyn Scope>) -> Result<Value, FlError> {
