@@ -234,32 +234,6 @@ impl Value {
             Value::Parameter(_) => false,
         }
     }
-    pub fn fl_equals_xxx(&self, other: &Self) -> Result<Value, FlError> {
-        match (self, other) {
-            (Value::Nil, Value::Nil) => Ok(Value::Integer(1)),
-            (Value::Integer(left), Value::Integer(right)) => {
-                Ok(Value::Integer(if left == right { 1 } else { 0 }))
-            }
-            (Value::Float(left), Value::Float(right)) => {
-                Ok(Value::Integer(if left == right { 1 } else { 0 }))
-            }
-            (Value::Text(left), Value::Text(right)) => {
-                Ok(Value::Integer(if left == right { 1 } else { 0 }))
-            }
-            (Value::Symbol(left), Value::Symbol(right)) => {
-                Ok(Value::Integer(if left == right { 1 } else { 0 }))
-            }
-            (Value::Function(left), Value::Function(right)) => {
-                Ok(Value::Integer(if Arc::ptr_eq(left, right) { 1 } else { 0 }))
-            }
-            (Value::Lazy(left), right) => left.evaluate()?.fl_equals_xxx(right),
-            (left, Value::Lazy(right)) => left.fl_equals_xxx(&right.evaluate()?),
-            // TODO            (Value::Parameter(left), right) => left.evaluate()?.fl_equals(right),
-            // TODO            (left, Value::Parameter(right)) => left.fl_equals(&right.evaluate()?),
-            // TODO: List, etc.
-            _ => Ok(Value::Integer(0)),
-        }
-    }
 
     pub fn as_value_type(&self) -> Result<ValueType, FlError> {
         match self {
