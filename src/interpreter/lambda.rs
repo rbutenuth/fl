@@ -3,7 +3,7 @@ use crate::interpreter::parameter_scope::ParameterScope;
 use crate::interpreter::scope::MapScope;
 use crate::interpreter::{FlFunction, Scope, Symbol};
 use crate::list::FlList;
-use crate::{FlError, Position, Value};
+use crate::{FlError, Position, Value, ValueTypes};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -55,8 +55,12 @@ pub struct LambdaCallable {
 impl Callable for LambdaCallable {
     fn call(&self, caller_scope: &Arc<dyn Scope>, args: &Vec<Value>) -> Result<Value, FlError> {
         // Eager arguments are already evaluated by the caller, all others become lazy.
-        let prepare = |arg: &Value, eager: bool| {
-            if eager { arg.clone() } else { FlFunction::make_lazy(arg.clone(), caller_scope) }
+        let prepare = |arg: &Value, types: ValueTypes, name: String, eager: bool| {
+            if eager {
+                arg.clone()
+            } else {
+                FlFunction::make_lazy(arg.clone(), types, name, caller_scope)
+            }
         };
         let parameters = if self.is_vararg {
             // The last declared parameter and all following arguments go into one list.
@@ -67,15 +71,20 @@ impl Callable for LambdaCallable {
                 .iter()
                 .take(fixed)
                 .zip(&self.parameters)
-                .map(|(arg, p)| prepare(arg, p.is_eager()))
+                .map(|(arg, p)| prepare(arg, p.get_types(), p.get_name(), p.is_eager()))
                 .collect();
-            let rest: Vec<Value> = args.iter().skip(fixed).map(|arg| prepare(arg, last_eager)).collect();
+            let rest: Vec<Value> = args
+                .iter()
+                .skip(fixed)
+                .zip(&self.parameters)
+                .map(|(arg, p)| prepare(arg, p.get_types(), p.get_name(), last_eager))
+                .collect();
             parameters.push(Value::List(FlList::from_vec_values(rest)));
             parameters
         } else {
             args.iter()
                 .zip(&self.parameters)
-                .map(|(arg, p)| prepare(arg, p.is_eager()))
+                .map(|(arg, p)| prepare(arg, p.get_types(), p.get_name(), p.is_eager()))
                 .collect()
         };
         let parameter_scope = ParameterScope::new(

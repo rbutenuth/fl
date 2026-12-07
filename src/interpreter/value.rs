@@ -4,12 +4,14 @@ use std::{fmt, sync::Arc};
 
 use crate::FlError;
 use crate::interpreter::lambda::ParameterPlaceholder;
-use crate::interpreter::{FlFunction, Scope, Symbol};
+use crate::interpreter::{FlFunction, Parameter, Scope, Symbol};
 use crate::list::FlList;
 
 pub struct LazyContent {
     pub scope: Arc<dyn Scope>,
     lazy: Value,
+    types: ValueTypes,
+    name: String,
     evaluated: Option<Result<Value, FlError>>,
 }
 
@@ -24,13 +26,15 @@ impl fmt::Debug for FlLazy {
 }
 
 impl FlLazy {
-    pub fn new(lazy: Value, scope: Arc<dyn Scope>) -> Arc<FlLazy> {
+    pub fn new(lazy: Value, types: ValueTypes, name: String, scope: Arc<dyn Scope>) -> Arc<FlLazy> {
         match lazy {
             Value::Lazy(l) => l.clone(),
             _ => Arc::new(FlLazy {
                 content: Mutex::new(LazyContent {
                     scope,
                     lazy,
+                    types,
+                    name,
                     evaluated: Option::None,
                 }),
             }),
@@ -42,7 +46,10 @@ impl FlLazy {
         match &content.evaluated {
             Some(e) => e.clone(),
             None => {
-                let result = content.lazy.evaluate(&content.scope.clone());
+                let result = content.lazy.evaluate(&content.scope).and_then(|v| {
+                    Parameter::check(content.types, &content.name, &v)?;
+                    Ok(v)
+                });
                 content.evaluated = Some(result.clone());
                 result
             }
@@ -53,7 +60,6 @@ impl FlLazy {
         let content = self.content.lock().expect("mutex is poisoned");
         content.lazy.clone()
     }
-
 }
 
 #[derive(Debug)]
@@ -228,22 +234,28 @@ impl Value {
             Value::Parameter(_) => false,
         }
     }
-    pub fn fl_equals(&self, other: &Self) -> Result<Value, FlError> {
+    pub fn fl_equals_xxx(&self, other: &Self) -> Result<Value, FlError> {
         match (self, other) {
             (Value::Nil, Value::Nil) => Ok(Value::Integer(1)),
             (Value::Integer(left), Value::Integer(right)) => {
                 Ok(Value::Integer(if left == right { 1 } else { 0 }))
             }
-            (Value::Float(left), Value::Float(right)) => Ok(Value::Integer(if left == right { 1 } else { 0 })),
-            (Value::Text(left), Value::Text(right)) => Ok(Value::Integer(if left == right { 1 } else { 0 })),
-            (Value::Symbol(left), Value::Symbol(right)) => Ok(Value::Integer(if left == right { 1 } else { 0 })),
+            (Value::Float(left), Value::Float(right)) => {
+                Ok(Value::Integer(if left == right { 1 } else { 0 }))
+            }
+            (Value::Text(left), Value::Text(right)) => {
+                Ok(Value::Integer(if left == right { 1 } else { 0 }))
+            }
+            (Value::Symbol(left), Value::Symbol(right)) => {
+                Ok(Value::Integer(if left == right { 1 } else { 0 }))
+            }
             (Value::Function(left), Value::Function(right)) => {
                 Ok(Value::Integer(if Arc::ptr_eq(left, right) { 1 } else { 0 }))
             }
-            (Value::Lazy(left), right) => left.evaluate()?.fl_equals(right),
-            (left, Value::Lazy(right)) => left.fl_equals(&right.evaluate()?),
-// TODO            (Value::Parameter(left), right) => left.evaluate()?.fl_equals(right),
-// TODO            (left, Value::Parameter(right)) => left.fl_equals(&right.evaluate()?),
+            (Value::Lazy(left), right) => left.evaluate()?.fl_equals_xxx(right),
+            (left, Value::Lazy(right)) => left.fl_equals_xxx(&right.evaluate()?),
+            // TODO            (Value::Parameter(left), right) => left.evaluate()?.fl_equals(right),
+            // TODO            (left, Value::Parameter(right)) => left.fl_equals(&right.evaluate()?),
             // TODO: List, etc.
             _ => Ok(Value::Integer(0)),
         }
@@ -320,9 +332,12 @@ impl Value {
                     Value::Text(text) => Ok(text.to_string()),
                     _ => fl_lazy.evaluate()?.as_identifier(),
                 }
-            },
+            }
             Value::Parameter(_parameter_placeholder) => todo!(),
-            _ => Err(FlError::new(format!("Can't convert to identifier: {:?}", self))),
+            _ => Err(FlError::new(format!(
+                "Can't convert to identifier: {:?}",
+                self
+            ))),
         }
     }
 

@@ -99,24 +99,28 @@ impl Parameter {
         self.name.clone()
     }
 
+    pub fn get_types(&self) -> ValueTypes {
+        self.types
+    }
+
     pub fn is_eager(&self) -> bool {
         self.eager
     }
 
-    fn check(&self, value: &Value) -> Result<(), FlError> {
-        if self.types.contains(value.as_value_type()?) {
+    pub fn check(types: ValueTypes, name: &str, value: &Value) -> Result<(), FlError> {
+        if types.contains(value.as_value_type()?) {
             Ok(())
         } else {
             let type_with_error = value.as_value_type();
             match type_with_error {
                 Ok(value_type) => Err(FlError::new(format!(
                     "Parameter {} expects {}, but got {:?}",
-                    self.name, self.types, value_type
+                    name, types, value_type
                 ))),
                 Err(error) => Err(FlError::new(format!(
                     "Parameter {} expects {}, but got <error> ({})",
-                    self.name,
-                    self.types,
+                    name,
+                    types,
                     error.message()
                 ))),
             }
@@ -277,11 +281,11 @@ impl FlFunction {
         self.call(scope, parameters)
     }
 
-    pub fn make_lazy(value: Value, scope: &Arc<dyn Scope>) -> Value {
+    pub fn make_lazy(value: Value, types: ValueTypes, name: String, scope: &Arc<dyn Scope>) -> Value {
         match value {
             Value::Lazy(lazy) => Value::Lazy(lazy),
             v if v.evaluates_to_self() => v,
-            v => Value::Lazy(FlLazy::new(v, scope.clone())),
+            v => Value::Lazy(FlLazy::new(v, types, name, scope.clone())),
         }
     }
 
@@ -304,7 +308,7 @@ impl FlFunction {
                 if spec.eager {
                     value.clone()
                 } else {
-                    Self::make_lazy(value.clone(), scope)
+                    Self::make_lazy(value.clone(), spec.types, spec.name.clone(), scope)
                 }
             })
             .collect();
@@ -338,8 +342,8 @@ impl FlFunction {
         // Extra (vararg) parameters beyond the declared ones are not checked.
         for (parameter, value) in self.parameters.iter().zip(&parameters) {
             if parameter.eager {
-                // Lazy parameters are not checked.
-                parameter.check(value)?;
+                // Lazy parameters are not checked (yet), check deferred to evaluation
+                Parameter::check(parameter.types, &parameter.name, value)?;
             }
         }
         if given == expected {
