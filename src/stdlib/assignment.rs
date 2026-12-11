@@ -213,10 +213,4 @@ pub fn add_assignment_functions(scope: &dyn Scope) {
             Sample::new("(set a 42)", "Error: No mapping for \"a\""),
         ],
     );
-
-    // others functions in fpl:
-    // put
-    // match-put
-    // put-global
-    // def-field
 }
