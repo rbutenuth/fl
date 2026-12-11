@@ -1,6 +1,5 @@
 use crate::interpreter::function::{Callable, Parameter, Sample};
 use crate::interpreter::parameter_scope::ParameterScope;
-use crate::interpreter::scope::MapScope;
 use crate::interpreter::{FlFunction, Scope, Symbol};
 use crate::list::FlList;
 use crate::{FlError, Position, Value, ValueTypes};
@@ -44,9 +43,9 @@ impl ParameterPlaceholder {
 }
 
 /// Body + defining scope of a function created at runtime.
-pub struct LambdaCallable {
+struct LambdaCallable {
     code: Vec<Value>,
-    parameters: Vec<Parameter>,
+    parameters: Arc<Vec<Parameter>>,
     name_to_index: Arc<HashMap<String, usize>>,
     defining_scope: Arc<dyn Scope>,
     is_vararg: bool,
@@ -63,40 +62,34 @@ impl Callable for LambdaCallable {
             }
         };
         let parameters = if self.is_vararg {
-            // The last declared parameter and all following arguments go into one list.
-            // The last declaration decides whether the list elements are lazy.
             let fixed = self.parameters.len().saturating_sub(1);
-            let last_eager = self.parameters.last().is_some_and(|p| p.is_eager());
+            let last = self.parameters.last().expect("vararg has a parameter");
             let mut parameters: Vec<Value> = args
                 .iter()
                 .take(fixed)
-                .zip(&self.parameters)
+                .zip(self.parameters.iter())
                 .map(|(arg, p)| prepare(arg, p.get_types(), p.get_name(), p.is_eager()))
                 .collect();
             let rest: Vec<Value> = args
                 .iter()
                 .skip(fixed)
-                .zip(&self.parameters)
-                .map(|(arg, p)| prepare(arg, p.get_types(), p.get_name(), last_eager))
+                .map(|arg| prepare(arg, last.get_types(), last.get_name(), last.is_eager()))
                 .collect();
             parameters.push(Value::List(FlList::from_vec_values(rest)));
             parameters
         } else {
             args.iter()
-                .zip(&self.parameters)
+                .zip(self.parameters.iter())
                 .map(|(arg, p)| prepare(arg, p.get_types(), p.get_name(), p.is_eager()))
                 .collect()
         };
         let parameter_scope = ParameterScope::new(
             self.defining_scope.clone(),
             self.name_to_index.clone(),
-            parameters,
+            self.parameters.iter().map(|p| p.get_types()).collect(),
+            Arc::new(parameters),
         );
 
-        let local: Arc<dyn Scope> = Arc::new(MapScope::new(Some(Arc::clone(&self.defining_scope))));
-        for (parameter, value) in self.parameters.iter().zip(args) {
-            local.define(parameter.get_name().as_str(), value.clone())?;
-        }
         let arc_scope: Arc<dyn Scope> = Arc::new(parameter_scope);
         let mut result = Value::Nil;
         for expression in &self.code {
@@ -179,6 +172,7 @@ fn lambda(scope: &Arc<dyn Scope>, p: &Vec<Value>) -> Result<Value, FlError> {
         )?);
         names.push(name);
     }
+    let parameters = Arc::new(parameters);
     let callable = LambdaCallable {
         code: compile_all(&p[1..], &name_to_index),
         parameters: parameters.clone(),

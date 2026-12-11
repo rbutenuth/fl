@@ -1,24 +1,28 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use crate::ValueTypes;
 use crate::interpreter::scope::{MapScope, ScopeEntry};
 use crate::{FlError, Value, interpreter::Scope};
 
 pub struct ParameterScope {
     map_scope: MapScope,
     name_to_index: Arc<HashMap<String, usize>>,
-    parameters: Vec<Value>,
+    types: Vec<ValueTypes>,
+    parameters: Arc<Vec<Value>>,
 }
 
 impl ParameterScope {
     pub fn new(
         next: Arc<dyn Scope>,
         name_to_index: Arc<HashMap<String, usize>>,
-        parameters: Vec<Value>,
+        types: Vec<ValueTypes>,
+        parameters: Arc<Vec<Value>>,
     ) -> Self {
         ParameterScope {
             map_scope: MapScope::new(Some(next)),
             name_to_index,
+            types,
             parameters,
         }
     }
@@ -26,15 +30,46 @@ impl ParameterScope {
     pub fn get(&self, index: usize) -> Value {
         self.parameters[index].clone()
     }
+
+    /// Fail if `key` is a parameter, otherwise run `otherwise`.
+    fn reject_parameter<T>(
+        &self,
+        key: &str,
+        otherwise: impl FnOnce() -> Result<T, FlError>,
+    ) -> Result<T, FlError> {
+        if self.name_to_index.contains_key(key) {
+            Err(FlError::new(format!(
+                "can't change parameter value {}",
+                key
+            )))
+        } else {
+            otherwise()
+        }
+    }
 }
 
 impl Scope for ParameterScope {
-    fn get_next(&self) -> Option<Arc<dyn Scope>> {
+    fn get_next(&self) -> Option<&dyn Scope> {
         self.map_scope.get_next()
     }
 
     fn get_parameter_scope(&self) -> Option<&ParameterScope> {
         Some(self)
+    }
+
+    fn define(&self, key: &str, types: ValueTypes, value: Value) -> Result<(), FlError> {
+        self.reject_parameter(key, || self.map_scope.define(key, types, value))
+    }
+
+    fn define_global(
+        &self,
+        key: &str,
+        types: ValueTypes,
+        value: Value,
+    ) -> Result<(), FlError> {
+        self.reject_parameter(key, || {
+            self.map_scope.define_global(key, types, value)
+        })
     }
 
     fn get(&self, key: &str) -> Value {
@@ -44,44 +79,12 @@ impl Scope for ParameterScope {
         }
     }
 
-    fn put(&self, key: &str, value: Value) -> Result<Value, FlError> {
-        match self.name_to_index.get(key) {
-            Some(_) => Err(FlError::new(format!(
-                "can't change parameter value {}",
-                key
-            ))),
-            None => self.map_scope.put(key, value),
-        }
+    fn set(&self, key: &str, new_value: Value) -> Result<Value, FlError> {
+        self.reject_parameter(key, || self.map_scope.set(key, new_value))
     }
 
-    fn replace(&self, key: &str, new_value: Value) -> Result<Value, FlError> {
-        match self.name_to_index.get(key) {
-            Some(_) => Err(FlError::new(format!(
-                "can't change parameter value {}",
-                key
-            ))),
-            None => self.map_scope.replace(key, new_value),
-        }
-    }
-
-    fn replace_local(&self, key: &str, new_value: Value) -> Result<Value, FlError> {
-        match self.name_to_index.get(key) {
-            Some(_) => Err(FlError::new(format!(
-                "can't change parameter value {}",
-                key
-            ))),
-            None => self.map_scope.replace_local(key, new_value),
-        }
-    }
-
-    fn define(&self, key: &str, value: Value) -> Result<Value, FlError> {
-        match self.name_to_index.get(key) {
-            Some(_) => Err(FlError::new(format!(
-                "can't change parameter value {}",
-                key
-            ))),
-            None => self.map_scope.define(key, value),
-        }
+    fn set_local(&self, key: &str, new_value: Value) -> Result<Value, FlError> {
+        self.reject_parameter(key, || self.map_scope.set_local(key, new_value))
     }
 
     fn entries(&self) -> Vec<ScopeEntry> {
@@ -91,6 +94,7 @@ impl Scope for ParameterScope {
             .filter_map(|(name, &index)| {
                 self.parameters.get(index).map(|value| ScopeEntry {
                     key: name.clone(),
+                    types: self.types[index],
                     value: value.clone(),
                 })
             })

@@ -2,7 +2,7 @@ use crate::FlError;
 use crate::interpreter::function::{Parameter, Sample};
 use crate::{
     Value,
-    interpreter::{Engine, FlFunction, Scope},
+    interpreter::{FlFunction, Scope},
 };
 use std::cmp::Ordering;
 use std::sync::Arc;

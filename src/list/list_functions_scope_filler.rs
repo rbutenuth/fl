@@ -133,22 +133,6 @@ pub fn add_list_functions(scope: &dyn Scope) {
 
         FlFunction::put_in_scope(&*scope, 
         "list",
-        "is-list",
-        "Returns 1 when this is a list, 0 otherwise.",
-        vec![
-            Parameter::new_from_spec("value", "Value to test.", "E").unwrap(),
-        ],
-        false,
-        Box::new(|_scope: &Arc<dyn Scope>, p: &Vec<Value>|{
-            Ok(Value::Integer(match p[0] {
-                Value::List(_) => 1,
-                _ => 0,
-            }))
-        }),
-        Vec::new());
-
-        FlFunction::put_in_scope(&*scope, 
-        "list",
         "list",
         "Create a list from the parameters.",
         vec![

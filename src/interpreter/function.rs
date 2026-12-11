@@ -157,7 +157,7 @@ pub struct FlFunction {
     package: String,
     name: String,
     comment: String,
-    parameters: Vec<Parameter>,
+    parameters: Arc<Vec<Parameter>>,
     is_vararg: bool,
     callable: Box<dyn Callable>,
     samples: Vec<Sample>,
@@ -171,7 +171,7 @@ impl fmt::Display for FlFunction {
         writeln!(f, "comment: {}", self.comment)?;
         writeln!(f, "is_vararg: {}", self.is_vararg)?;
         writeln!(f, "parameters:")?;
-        for p in &self.parameters {
+        for p in self.parameters.iter() {
             writeln!(f, " {}", p.name)?;
             writeln!(f, "  {}", p.comment)?;
             writeln!(f, "  accepts: {}", p.types)?;
@@ -192,7 +192,7 @@ impl FlFunction {
         package: impl Into<String>,
         name: impl Into<String>,
         comment: impl Into<String>,
-        parameters: Vec<Parameter>,
+        parameters: Arc<Vec<Parameter>>,
         is_vararg: bool,
         callable: Box<dyn Callable>,
         samples: Vec<Sample>,
@@ -248,12 +248,12 @@ impl FlFunction {
             package,
             name.clone(),
             comment,
-            parameters,
+            Arc::new(parameters),
             is_vararg,
             callable,
             samples,
         );
-        scope.put(&name, Value::Function(Arc::new(f))).unwrap();
+        scope.define(&name, ValueTypes::from(ValueType::Function), Value::Function(Arc::new(f))).unwrap();
     }
 
     /// Evaluate the eager arguments in `scope`, then call the function.
@@ -303,7 +303,7 @@ impl FlFunction {
         // The arguments already given: eager ones are already evaluated, all others become lazy.
         let given_arguments: Vec<Value> = parameters
             .iter()
-            .zip(&self.parameters)
+            .zip(self.parameters.iter())
             .map(|(value, spec)| {
                 if spec.eager {
                     value.clone()
@@ -319,7 +319,7 @@ impl FlFunction {
             self.package.clone(),
             format!("{}-curry-{}", self.name, missing),
             self.comment.clone(),
-            missing_parameters,
+            Arc::new(missing_parameters),
             self.is_vararg,
             Box::new(move |scope: &Arc<dyn Scope>, p: &Vec<Value>| {
                 // The given arguments come first, followed by the ones of this call.
@@ -401,7 +401,7 @@ mod tests {
             "some package",
             "first",
             "returns first parameter",
-            vec![Parameter::new("a", "the value", ValueTypes::ALL, true)],
+            Arc::new(vec![Parameter::new("a", "the value", ValueTypes::ALL, true)]),
             is_vararg,
             Box::new(First),
             Vec::new(),
@@ -425,10 +425,10 @@ mod tests {
             "p",
             "subtract",
             "",
-            vec![
+            Arc::new(vec![
                 Parameter::new("a", "", ValueTypes::ALL, true),
                 Parameter::new("b", "", ValueTypes::ALL, true),
-            ],
+            ]),
             false,
             Box::new(|_scope: &Arc<dyn Scope>, p: &Vec<Value>| match (&p[0], &p[1]) {
                 (Value::Integer(a), Value::Integer(b)) => Ok(Value::Integer(a - b)),
@@ -470,12 +470,12 @@ mod tests {
             "some package",
             "multiply_by_2",
             "multiplies a number by 2",
-            vec![Parameter::new(
+            Arc::new(vec![Parameter::new(
                 "n",
                 "an integer or a float",
                 ValueTypes::NUMBER,
                 true,
-            )],
+            )]),
             false,
             Box::new(
                 |_scope: &Arc<dyn Scope>, parameters: &Vec<Value>| match &parameters[0] {
@@ -509,7 +509,7 @@ mod tests {
     #[test]
     fn evaluate_to_integer_accepts_integers_and_symbols_bound_to_integers() {
         let scope: Arc<dyn Scope> = Arc::new(MapScope::new(None));
-        let _ = scope.put("a", Value::Integer(5));
+        let _ = scope.define("a", ValueTypes::NUMBER, Value::Integer(5));
 
         assert_eq!(Ok(7), evaluate_to_integer(&scope, Value::Integer(7)));
         assert_eq!(
@@ -534,7 +534,7 @@ mod tests {
             "some package",
             "length",
             "never called with wrong types",
-            vec![Parameter::new("s", "a text", ValueType::Text, true)],
+            Arc::new(vec![Parameter::new("s", "a text", ValueType::Text, true)]),
             false,
             Box::new(
                 |_scope: &Arc<dyn Scope>, _parameters: &Vec<Value>| -> Result<Value, FlError> {
@@ -563,7 +563,7 @@ mod tests {
             "p",
             "f",
             "",
-            vec![Parameter::new("n", "a number", ValueTypes::NUMBER, true)],
+            Arc::new(vec![Parameter::new("n", "a number", ValueTypes::NUMBER, true)]),
             true,
             Box::new(|_scope: &Arc<dyn Scope>, parameters: &Vec<Value>| Ok(parameters[0].clone())),
             Vec::new(),

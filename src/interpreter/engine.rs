@@ -6,7 +6,7 @@ use crate::interpreter::scope::MapScope;
 use crate::interpreter::{FlFunction, Parameter, Scope};
 use crate::list::list_functions_scope_filler;
 use crate::stdlib::comparison;
-use crate::{FlError, Value};
+use crate::{FlError, Value, ValueTypes};
 use crate::{parser::Parser, stdlib::arithmetic, stdlib::logic, stdlib::control_structures};
 
 pub struct Engine {
@@ -16,6 +16,7 @@ pub struct Engine {
 impl Engine {
     pub fn new() -> Engine {
         let global = Arc::new(MapScope::new(None));
+        global.define("nil", ValueTypes::NIL, Value::Nil).unwrap();
 
         FlFunction::put_in_scope(
             &*global,

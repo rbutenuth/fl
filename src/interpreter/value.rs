@@ -139,6 +139,12 @@ impl ValueTypes {
     pub const NUMBER: ValueTypes =
         ValueTypes::single(ValueType::Integer).union(ValueTypes::single(ValueType::Float));
 
+    pub const NIL: ValueTypes =
+        ValueTypes::single(ValueType::Nil);
+
+    pub const FUNCTION: ValueTypes =
+        ValueTypes::single(ValueType::Function);
+
     pub const fn single(vt: ValueType) -> ValueTypes {
         ValueTypes(1 << vt as u16)
     }
@@ -462,7 +468,7 @@ mod tests {
             "p",
             "f",
             "",
-            vec![],
+            Arc::new(vec![]),
             false,
             Box::new(|_scope: &Arc<dyn Scope>, _parameters: &Vec<Value>| Ok(Value::Nil)),
             Vec::new(),
@@ -476,7 +482,7 @@ mod tests {
     #[test]
     fn evaluate_symbol_looks_up_value() {
         let scope: Arc<dyn Scope> = Arc::new(MapScope::new(None));
-        let _ = scope.put("a", Value::Integer(42));
+        let _ = scope.define("a", ValueTypes::NUMBER, Value::Integer(42));
 
         assert_eq!(Ok(Value::Integer(42)), symbol("a").evaluate(&scope));
     }
@@ -491,10 +497,10 @@ mod tests {
     #[test]
     fn evaluate_symbol_walks_scope_chain() {
         let global: Arc<dyn Scope> = Arc::new(MapScope::new(None));
-        let _ = global.put("a", Value::Integer(1));
-        let _ = global.put("b", Value::Integer(2));
+        let _ = global.define("a", ValueTypes::NUMBER, Value::Integer(1));
+        let _ = global.define("b", ValueTypes::NUMBER, Value::Integer(2));
         let local: Arc<dyn Scope> = Arc::new(MapScope::new(Some(Arc::clone(&global))));
-        let _ = local.put("b", Value::Integer(3));
+        let _ = local.define("b", ValueTypes::NUMBER, Value::Integer(3));
 
         assert_eq!(Ok(Value::Integer(1)), symbol("a").evaluate(&local));
         assert_eq!(Ok(Value::Integer(3)), symbol("b").evaluate(&local));
@@ -503,7 +509,7 @@ mod tests {
     #[test]
     fn evaluate_symbol_ignores_comment() {
         let scope: Arc<dyn Scope> = Arc::new(MapScope::new(None));
-        let _ = scope.put("a", Value::Text(Arc::from("hello")));
+        let _ = scope.define("a", ValueTypes::ALL, Value::Text(Arc::from("hello")));
         let commented = Value::Symbol(Symbol::new("a", Some("a comment"), None));
 
         assert_eq!(
@@ -520,10 +526,10 @@ mod tests {
             "package",
             "add",
             "adds two integers",
-            vec![
+            Arc::new(vec![
                 Parameter::new("a", "", ValueType::Integer, true),
                 Parameter::new("b", "", ValueType::Integer, true),
-            ],
+            ]),
             false,
             Box::new(
                 |_scope: &Arc<dyn Scope>, p: &Vec<Value>| match (&p[0], &p[1]) {
@@ -533,7 +539,7 @@ mod tests {
             ),
             Vec::new(),
         );
-        let _ = scope.put("add", Value::Function(Arc::new(add)));
+        let _ = scope.define("add", ValueTypes::ALL, Value::Function(Arc::new(add)));
         scope
     }
 
@@ -544,7 +550,7 @@ mod tests {
     #[test]
     fn evaluate_list_calls_function_with_evaluated_parameters() {
         let scope = global_with_functions();
-        let _ = scope.put("x", Value::Integer(40));
+        let _ = scope.define("x", ValueTypes::NUMBER, Value::Integer(40));
 
         let call = list(vec![symbol("add"), symbol("x"), Value::Integer(2)]);
 

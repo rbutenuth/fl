@@ -1,58 +1,57 @@
+use crate::interpreter::function::Parameter;
+use crate::interpreter::parameter_scope::ParameterScope;
+use crate::{FlError, Value, ValueType, ValueTypes};
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
-use crate::interpreter::parameter_scope::ParameterScope;
-use crate::{FlError, Value};
 
 /// A key value mapping of a scope, as returned by [`Scope::entries`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct ScopeEntry {
     pub key: String,
+    pub types: ValueTypes,
     pub value: Value,
 }
 
 pub trait Scope: Send + Sync {
-
     /// Get next Scope in chain (if there is a next).
-    fn get_next(&self) -> Option<Arc<dyn Scope>>;
+    fn get_next(&self) -> Option<&dyn Scope>;
 
     /// If this is a ParameterScope, return it. Otherwise search the chain up.
     fn get_parameter_scope(&self) -> Option<&ParameterScope>;
+
+    /// Define a value in this scope.
+    /// Returns an error when this scope already has a mapping for the key.
+    /// types determines which values are allowed.
+    fn define(&self, key: &str, types: ValueTypes, value: Value) -> Result<(), FlError>;
+
+    /// Define a value in top / outermost scope.
+    /// Returns an error when the scope already has a mapping for the key.
+    /// types determines which values are allowed.
+    fn define_global(&self, key: &str, value_types: ValueTypes, value: Value) -> Result<(), FlError>;
 
     /// Lookup a symbol, if not found in this scope, walk chain of scopes.
     /// Returns Value::Nil if key is not found in the whole chain.
     fn get(&self, key: &str) -> Value;
 
-    /// Put a key value mapping in the scope, may overwrite an existing mapping.
-    /// Returns the old mapping for this key (or Nil).
-    /// Removes the mapping if value is Value::Nil. 
-    /// May fail when for some reason it is not allowed to put a value with this key.
-    fn put(&self, key: &str, value: Value) -> Result<Value, FlError>;
-
     /// Replace a value in this scope, if not there, search through scope chain until
-    /// value is found. Returns an Error if there is no mapping in the whole chain.
+    /// value is found. Returns an Error if there is no mapping in the whole chain
+    /// or if the type is not compatible with the ValueTypes given by define / define_global.
     /// Returns the old mapping for this key.
-    fn replace(&self, key: &str, new_value: Value) -> Result<Value, FlError>;
+    fn set(&self, key: &str, new_value: Value) -> Result<Value, FlError>;
 
     /// Replace a value in this scope without walking up the chain.
-    /// Returns the old mapping for this key.
-    fn replace_local(&self, key: &str, new_value: Value) -> Result<Value, FlError>;
-
-    /// Set a value in this scope. 
-    /// Returns an error when this scope already has a mapping for the key.
-    /// Returns a copy of the value
-    fn define(&self, key: &str, value: Value) -> Result<Value, FlError>;
+    /// Returns the old mapping for this key. Returns an Error if there is no mapping in the whole chain
+    /// or if the type is not compatible with the ValueTypes given by define / define_global.
+    fn set_local(&self, key: &str, new_value: Value) -> Result<Value, FlError>;
 
     /// Snapshot of the mappings in this scope only (the chain is not walked),
     /// sorted by key.
     fn entries(&self) -> Vec<ScopeEntry>;
-/*
-	@Override
-	public Iterator<Entry<String, FplValue>> iterator();
-	
-	public Set<String> keySet();
-	public Collection<FplValue> values();
-	public Set<Entry<String, FplValue>> entrieSet();
- */
+}
+
+struct MapNode {
+    types: ValueTypes,
+    value: Value,
 }
 
 /// A Scope backed by a HashMap. The map is protected by a RwLock (interior mutability),
@@ -60,7 +59,7 @@ pub trait Scope: Send + Sync {
 /// Value::Nil is never stored in the map.
 pub struct MapScope {
     next: Option<Arc<dyn Scope>>,
-    map: RwLock<HashMap<String, Value>>,
+    map: RwLock<HashMap<String, RwLock<MapNode>>>,
 }
 
 impl MapScope {
@@ -71,17 +70,58 @@ impl MapScope {
         }
     }
 
-    /// Replace the mapping for key in this scope only. Returns None when there is no
-    /// mapping for the key. A Nil value removes the mapping.
-    fn replace_in_map(&self, key: &str, new_value: Value) -> Option<Value> {
-        let mut map = self.map.write().expect("scope lock poisoned");
-        if !map.contains_key(key) {
-            return None;
+    /// `type_spec` is a String describing the parameter. One letter per type, with a special meaning for `E`
+    /// * N: Nil
+    /// * I: Integer
+    /// * D: Float
+    /// * L: List
+    /// * S: Symbol
+    /// * T: Text
+    /// * M: Map
+    /// * O: Object
+    /// * F: Function
+    /// In case of no letter provided (except E), all types are allowed.
+    /// Letters are case insensitive. An unknown letter is an error.
+    pub fn type_from_spec(type_spec: impl AsRef<str>) -> Result<ValueTypes, FlError> {
+        let mut types = ValueTypes::NONE;
+        for letter in type_spec.as_ref().chars() {
+            let value_type = match letter.to_ascii_uppercase() {
+                'N' => ValueType::Nil,
+                'I' => ValueType::Integer,
+                'D' => ValueType::Float,
+                'L' => ValueType::List,
+                'S' => ValueType::Symbol,
+                'T' => ValueType::Text,
+                'M' => ValueType::Map,
+                'O' => ValueType::Object,
+                'F' => ValueType::Function,
+                _ => {
+                    return Err(FlError::new(format!(
+                        "Unknown letter '{}' in type spec",
+                        letter
+                    )));
+                }
+            };
+            types = types | value_type;
         }
-        if let Value::Nil = new_value {
-            map.remove(key)
-        } else {
-            map.insert(String::from(key), new_value)
+        if types == ValueTypes::NONE {
+            types = ValueTypes::ALL;
+        }
+        Ok(types)
+    }
+
+    /// Replace the mapping for key in this scope only. Returns None when there is no
+    /// mapping for the key.
+    fn replace_in_map(&self, key: &str, new_value: Value) -> Result<Option<Value>, FlError> {
+        let map = self.map.read().expect("scope lock poisoned");
+        match map.get(key) {
+            None => Ok(None),
+            Some(rw_node) => {
+                let mut node = rw_node.write().expect("node lock poisened");
+                Parameter::check(node.types, key, &new_value)?;
+                let old_value = std::mem::replace(&mut node.value, new_value);
+                Ok(Some(old_value))
+            }
         }
     }
 
@@ -91,65 +131,84 @@ impl MapScope {
 }
 
 impl Scope for MapScope {
-
-    fn get_next(&self) -> Option<Arc<dyn Scope>> {
-        self.next.clone()
+    fn get_next(&self) -> Option<&dyn Scope> {
+        self.next.as_deref()
     }
 
     fn get_parameter_scope(&self) -> Option<&ParameterScope> {
         self.next.as_ref()?.get_parameter_scope()
     }
 
+    fn define(&self, key: &str, types: ValueTypes, value: Value) -> Result<(), FlError> {
+        Parameter::check(types, key, &value)?;
+        let mut map = self.map.write().expect("scope lock poisoned");
+        if map.contains_key(key) {
+            return Err(FlError::new(format!(
+                "\"{}\" is already defined in scope",
+                key
+            )));
+        }
+        let node = MapNode {
+            types,
+            value,
+        };
+        map.insert(String::from(key), RwLock::new(node));
+
+        Ok(())
+    }
+
+    fn define_global(&self, key: &str, value_types: ValueTypes, value: Value) -> Result<(), FlError> {
+        // Walk up the chain until the outermost (global) scope is reached.
+        let mut global: &dyn Scope = self;
+        while let Some(next) = global.get_next() {
+            global = next;
+        }
+        global.define(key, value_types, value)
+    }
+
     fn get(&self, key: &str) -> Value {
-        // Release the lock before walking up the chain.
-        let local = self.map.read().expect("scope lock poisoned").get(key).cloned();
+        let local = {
+            let map = self.map.read().expect("scope lock poisoned");
+            map.get(key)
+                .map(|rw_node| rw_node.read().expect("node lock poisoned").value.clone())
+        };
         match (local, &self.next) {
-            (Some(value), _) => value,
+            (Some(value), _) => value.clone(),
             (None, Some(next)) => next.get(key),
             (None, None) => Value::Nil,
         }
     }
 
-    fn put(&self, key: &str, value: Value) -> Result<Value, FlError> {
-        let mut map = self.map.write().expect("scope lock poisoned");
-        let old = if let Value::Nil = value {
-            map.remove(key)
-        } else {
-            map.insert(String::from(key), value)
-        };
-        Ok(old.unwrap_or(Value::Nil))
-    }
-
-    fn replace(&self, key: &str, new_value: Value) -> Result<Value, FlError> {
-        // Try locally first. The write lock is released before the next scope is asked.
-        match self.replace_in_map(key, new_value.clone()) {
+    fn set(&self, key: &str, new_value: Value) -> Result<Value, FlError> {
+        // Try locally first (includes the type check against the MapNode's types).
+        // The locks are released before the next scope is asked.
+        match self.replace_in_map(key, new_value.clone())? {
             Some(old) => Ok(old),
-            None => match &self.next {
-                Some(next) => next.replace(key, new_value),
+            None => match self.get_next() {
+                Some(next) => next.set(key, new_value),
                 None => Err(Self::no_mapping(key)),
             },
         }
     }
 
-    fn replace_local(&self, key: &str, new_value: Value) -> Result<Value, FlError> {
-        self.replace_in_map(key, new_value).ok_or_else(|| Self::no_mapping(key))
+    fn set_local(&self, key: &str, new_value: Value) -> Result<Value, FlError> {
+        self.replace_in_map(key, new_value)?
+            .ok_or_else(|| Self::no_mapping(key))
     }
 
-    fn define(&self, key: &str, value: Value) -> Result<Value, FlError> {
-        let mut map = self.map.write().expect("scope lock poisoned");
-        if map.contains_key(key) {
-            return Err(FlError::new(format!("\"{}\" is already defined in scope", key)));
-        }
-        if !matches!(value, Value::Nil) {
-            map.insert(String::from(key), value.clone());
-        }
-        Ok(value)
-    }
-    
     fn entries(&self) -> Vec<ScopeEntry> {
-        let entries: Vec<ScopeEntry> = self.map.read().expect("scope lock poisoned")
+        let entries: Vec<ScopeEntry> = self
+            .map
+            .read()
+            .expect("scope lock poisoned")
             .iter()
-            .map(|(key, value)| ScopeEntry { key: key.clone(), value: value.clone() })
+            .map(|(key, node)| {
+                let read_node = node.read().expect("node lock poisened");
+            ScopeEntry {
+                key: key.clone(),
+                types: read_node.types,
+                value: read_node.value.clone(),
+            }})
             .collect();
         entries
     }
@@ -163,6 +222,10 @@ pub mod tests {
         Value::Integer(i)
     }
 
+    fn define_untyped(scope: &dyn Scope, key: &str, value: Value) {
+        scope.define(key, ValueTypes::ALL, value).unwrap();
+    }
+
     #[test]
     fn create() {
         let scope = MapScope::new(None);
@@ -171,30 +234,21 @@ pub mod tests {
     }
 
     #[test]
-    fn put_and_get() {
+    fn define_set_and_get() {
         let scope = MapScope::new(None);
-        assert_eq!(Value::Nil, scope.put("a", int(1)).unwrap());
+        define_untyped(&scope, "a", int(1));
         assert_eq!(int(1), scope.get("a"));
-        assert_eq!(int(1), scope.put("a", int(2)).unwrap());
+        assert_eq!(int(1), scope.set("a", int(2)).unwrap());
         assert_eq!(int(2), scope.get("a"));
-    }
-
-    #[test]
-    fn put_nil_removes() {
-        let scope = MapScope::new(None);
-        let _ = scope.put("a", int(1));
-        assert_eq!(int(1), scope.put("a", Value::Nil).unwrap());
-        assert_eq!(Value::Nil, scope.get("a"));
-        assert_eq!(Value::Nil, scope.put("a", Value::Nil).unwrap());
     }
 
     #[test]
     fn get_walks_chain() {
         let global = Arc::new(MapScope::new(None));
-        let _ = global.put("a", int(1));
-        let _ = global.put("b", int(2));
+        define_untyped(global.as_ref(), "a", int(1));
+        define_untyped(global.as_ref(), "b", int(2));
         let local = MapScope::new(Some(global.clone()));
-        let _ = local.put("b", int(3));
+        define_untyped(&local, "b", int(3));
 
         assert_eq!(int(1), local.get("a"));
         assert_eq!(int(3), local.get("b"));
@@ -203,86 +257,122 @@ pub mod tests {
     }
 
     #[test]
-    fn replace_walks_chain() {
+    fn set_walks_chain() {
         let global = Arc::new(MapScope::new(None));
-        let _ = global.put("a", int(1));
+        define_untyped(global.as_ref(), "a", int(1));
         let local = MapScope::new(Some(global.clone()));
 
-        assert_eq!(Ok(int(1)), local.replace("a", int(2)));
+        assert_eq!(Ok(int(1)), local.set("a", int(2)));
         assert_eq!(int(2), global.get("a"));
         assert!(local.map.read().unwrap().is_empty());
     }
 
     #[test]
-    fn replace_prefers_local() {
+    fn set_prefers_local() {
         let global = Arc::new(MapScope::new(None));
-        let _ = global.put("a", int(1));
+        define_untyped(global.as_ref(), "a", int(1));
         let local = MapScope::new(Some(global.clone()));
-        let _ = local.put("a", int(2));
+        define_untyped(&local, "a", int(2));
 
-        assert_eq!(Ok(int(2)), local.replace("a", int(3)));
+        assert_eq!(Ok(int(2)), local.set("a", int(3)));
         assert_eq!(int(3), local.get("a"));
         assert_eq!(int(1), global.get("a"));
     }
 
     #[test]
-    fn replace_missing_is_error() {
+    fn set_missing_is_error() {
         let global = Arc::new(MapScope::new(None));
         let local = MapScope::new(Some(global));
-        assert!(local.replace("a", int(1)).is_err());
+        assert!(local.set("a", int(1)).is_err());
         assert_eq!(Value::Nil, local.get("a"));
     }
 
     #[test]
-    fn replace_nil_removes() {
+    fn set_checks_type() {
+        let global = Arc::new(MapScope::new(None));
+        global
+            .define("a", MapScope::type_from_spec("I").unwrap(), int(1))
+            .unwrap();
+        let local = MapScope::new(Some(global.clone()));
+
+        assert!(local.set("a", Value::Nil).is_err());
+        assert_eq!(int(1), global.get("a"));
+        assert_eq!(Ok(int(1)), local.set("a", int(2)));
+    }
+
+    #[test]
+    fn define_checks_type() {
         let scope = MapScope::new(None);
-        let _ = scope.put("a", int(1));
-        assert_eq!(Ok(int(1)), scope.replace("a", Value::Nil));
+        let types = MapScope::type_from_spec("I").unwrap();
+        assert!(scope.define("a", types, Value::Nil).is_err());
         assert_eq!(Value::Nil, scope.get("a"));
     }
 
     #[test]
-    fn replace_local_does_not_walk_chain() {
+    fn set_local_does_not_walk_chain() {
         let global = Arc::new(MapScope::new(None));
-        let _ = global.put("a", int(1));
+        define_untyped(global.as_ref(), "a", int(1));
         let local = MapScope::new(Some(global.clone()));
 
-        assert!(local.replace_local("a", int(2)).is_err());
+        assert!(local.set_local("a", int(2)).is_err());
         assert_eq!(int(1), global.get("a"));
 
-        let _ = local.put("a", int(3));
-        assert_eq!(Ok(int(3)), local.replace_local("a", int(4)));
+        define_untyped(&local, "a", int(3));
+        assert_eq!(Ok(int(3)), local.set_local("a", int(4)));
         assert_eq!(int(4), local.get("a"));
     }
 
     #[test]
     fn define() {
         let global = Arc::new(MapScope::new(None));
-        let _ = global.put("a", int(1));
+        define_untyped(global.as_ref(), "a", int(1));
         let local = MapScope::new(Some(global.clone()));
 
         // Shadowing a mapping of an outer scope is allowed.
-        assert_eq!(Ok(int(2)), local.define("a", int(2)));
+        assert!(local.define("a", ValueTypes::ALL, int(2)).is_ok());
         assert_eq!(int(2), local.get("a"));
         assert_eq!(int(1), global.get("a"));
 
         // Defining twice in the same scope is not.
-        assert!(local.define("a", int(3)).is_err());
+        assert!(local.define("a", ValueTypes::ALL, int(3)).is_err());
         assert_eq!(int(2), local.get("a"));
+    }
+
+    #[test]
+    fn define_global_goes_to_outermost_scope() {
+        let global = Arc::new(MapScope::new(None));
+        let middle = Arc::new(MapScope::new(Some(global.clone())));
+        let local = MapScope::new(Some(middle.clone()));
+
+        local.define_global("g", ValueTypes::ALL, int(7)).unwrap();
+        assert_eq!(int(7), global.get("g"));
+        assert!(middle.map.read().unwrap().is_empty());
+        assert!(local.map.read().unwrap().is_empty());
+
+        // Without a parent it defines locally.
+        global.define_global("h", ValueTypes::ALL, int(8)).unwrap();
+        assert_eq!(int(8), global.get("h"));
     }
 
     #[test]
     fn entries() {
         let global = Arc::new(MapScope::new(None));
-        let _ = global.put("x", int(9));
+        define_untyped(global.as_ref(), "x", int(9));
         let local = MapScope::new(Some(global.clone()));
         assert!(local.entries().is_empty());
 
-        let _ = local.put("a", int(1));
+        define_untyped(&local, "a", int(1));
 
         let entries = local.entries();
         assert_eq!(1, entries.len());
-        assert_eq!(ScopeEntry { key: String::from("a"), value: int(1) }, entries[0]);
+        assert_eq!(
+            ScopeEntry {
+                key: String::from("a"),
+                types: ValueTypes::ALL,
+                value: int(1)
+            },
+            entries[0]
+        );
     }
 
     #[test]
@@ -292,7 +382,9 @@ pub mod tests {
             .map(|i| {
                 let scope = scope.clone();
                 std::thread::spawn(move || {
-                    let _ = scope.put(&format!("key{}", i), int(i));
+                    scope
+                        .define(&format!("key{}", i), ValueTypes::ALL, int(i))
+                        .unwrap();
                 })
             })
             .collect();

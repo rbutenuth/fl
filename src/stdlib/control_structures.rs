@@ -4,7 +4,7 @@ use crate::{
     interpreter::{Engine, FlFunction, Scope},
 };
 use crate::interpreter::scope::MapScope;
-use crate::FlError;
+use crate::{FlError, ValueTypes};
 use std::sync::Arc;
 
 pub fn add_control_structures_functions(scope: &dyn Scope) {
@@ -160,7 +160,8 @@ pub fn add_control_structures_functions(scope: &dyn Scope) {
         "pipeline",
         "Evaluate the expressions within a new scope, return value of last expression. \
          The evaluation result of each expression is bound to the symbol given as \
-         parameter pipe-key, so the next expression can use it.",
+         parameter pipe-key, so the next expression can use it. \
+         The initial valoue of the pipe-key is nil.",
         vec![
             Parameter::new_from_spec("pipe-key", "Symbol the result of the last expression is bound to", "S")
                 .unwrap(),
@@ -171,13 +172,15 @@ pub fn add_control_structures_functions(scope: &dyn Scope) {
             let pipe_key = &p[0].as_identifier()?;
             let local_scope: Arc<dyn Scope> =
                 Arc::new(MapScope::new(Some(Arc::clone(scope))));
+            local_scope.define(&pipe_key, ValueTypes::ALL, Value::Nil)?;
             for expression in &p[1..] {
                 let value = expression.evaluate(&local_scope)?;
-                let _ = local_scope.put(&pipe_key, value.clone());
+                let _ = local_scope.set(&pipe_key, value.clone())?;
             }
             Ok(local_scope.get(pipe_key))
         }),
         vec![
+            Sample::new("(pipeline n n)", "nil"), // pipe symbol is initialized with nil.
             Sample::new("(pipeline x 1)", "1"),
             Sample::new("(pipeline y 2 (+ y 3) (* y 10))", "50"),
             Sample::new("(pipeline z 1 (/ z 0) 3)", "Error: division by 0"),
