@@ -2,7 +2,7 @@ use crate::interpreter::function::{Callable, Parameter, Sample};
 use crate::interpreter::parameter_scope::ParameterScope;
 use crate::interpreter::{FlFunction, Scope, Symbol};
 use crate::list::FlList;
-use crate::{FlError, Position, Value, ValueTypes};
+use crate::{FlError, Position, Value, ValueType, ValueTypes};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -130,8 +130,15 @@ fn compile(code: &Value, name_to_index: &HashMap<String, usize>) -> Value {
     }
 }
 
-fn lambda(scope: &Arc<dyn Scope>, p: &Vec<Value>) -> Result<Value, FlError> {
-    let list = p[0].as_list()?;
+/// Build a function value from a parameter list and the body expressions.
+/// The function captures `scope` as its defining scope.
+fn create_function(
+    scope: &Arc<dyn Scope>,
+    function_name: &str,
+    parameter_list: &Value,
+    body: &[Value],
+) -> Result<Value, FlError> {
+    let list = parameter_list.as_list()?;
     let mut names: Vec<String> = Vec::new();
     let mut name_to_index: HashMap<String, usize> = HashMap::new();
     let mut parameters = Vec::new();
@@ -174,7 +181,7 @@ fn lambda(scope: &Arc<dyn Scope>, p: &Vec<Value>) -> Result<Value, FlError> {
     }
     let parameters = Arc::new(parameters);
     let callable = LambdaCallable {
-        code: compile_all(&p[1..], &name_to_index),
+        code: compile_all(body, &name_to_index),
         parameters: parameters.clone(),
         name_to_index: Arc::new(name_to_index),
         defining_scope: Arc::clone(scope),
@@ -183,7 +190,7 @@ fn lambda(scope: &Arc<dyn Scope>, p: &Vec<Value>) -> Result<Value, FlError> {
     Ok(Value::Function(Arc::new(FlFunction::new(
         position,
         "functions",
-        "lambda",
+        function_name,
         "",
         parameters,
         is_vararg,
@@ -197,13 +204,15 @@ pub fn add_lambda_functions(scope: &dyn Scope) {
         scope,
         "functions",
         "lambda",
-        "Create an anonymous function. The result of the last expression is returned.",
+        "Create an anonymous function.",
         vec![
             Parameter::new_from_spec("parameter-list", "A list of symbols", "L").unwrap(),
             Parameter::new_from_spec("code", "The body of the function, expressions.", "").unwrap(),
         ],
         true, // body = any number of expressions
-        Box::new(lambda),
+        Box::new(|scope: &Arc<dyn Scope>, p: &Vec<Value>| {
+            create_function(scope, "lambda", &p[0], &p[1..])
+        }),
         vec![
             Sample::new("((lambda (x) (* x x)) 7)", "49"),
             Sample::new("((lambda (x y) (+ x y)) 1 2)", "3"),
@@ -213,6 +222,41 @@ pub fn add_lambda_functions(scope: &dyn Scope) {
             Sample::new("((lambda (x y...) (list x y)) 1 2)", "(1 (2))"),
             Sample::new("((lambda (x y...) (list x y)) 1 2 3)", "(1 (2 3))"),
             Sample::new("(((lambda (x y) (+ x y)) 1) 2)", "3"), // Currying
+        ],
+    );
+
+    FlFunction::put_in_scope(
+        scope,
+        "functions",
+        "def-function",
+        "Create a named function, define it in current scope and return it.",
+        vec![
+            Parameter::new_from_spec("name", "", "LST").unwrap(),
+            Parameter::new_from_spec("parameter-list", "A list of symbols", "L").unwrap(),
+            Parameter::new_from_spec("code", "The body of the function, expressions.", "").unwrap(),
+        ],
+        true, // body = any number of expressions
+        Box::new(move |scope: &Arc<dyn Scope>, p: &Vec<Value>| {
+            let name = match &p[0] {
+                Value::Parameter(key) => key.symbol.name().to_string(),
+                other => other.as_identifier()?,
+            };
+            let function = create_function(scope, &name, &p[1], &p[2..])?;
+            // Defined in the current scope, so the function can call itself by name.
+            scope.define(&name, ValueType::Function.into(), function.clone())?;
+            Ok(function)
+        }),
+        vec![
+            Sample::new("(list (def-function square (x) (* x x)) (square 7))", "(<function square> 49)"),
+            Sample::new("(list (def-function add (x:i y:i) (+ x y)) (add 1 2))", "(<function add> 3)"),
+            Sample::new(
+                "(list (def-function fac (n) (if-else (le n 1) 1 (* n (fac (- n 1))))) (fac 5))",
+                "(<function fac> 120)",
+            ),
+            Sample::new(
+                "(list (def-function a (x) x) (def-function a (x) x))",
+                "Error: \"a\" is already defined in scope",
+            ),
         ],
     );
 }
