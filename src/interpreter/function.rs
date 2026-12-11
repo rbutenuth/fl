@@ -253,7 +253,7 @@ impl FlFunction {
             callable,
             samples,
         );
-        scope.define(&name, ValueTypes::from(ValueType::Function), Value::Function(Arc::new(f))).unwrap();
+        scope.define(&name, ValueTypes::FUNCTION, Value::Function(Arc::new(f))).unwrap();
     }
 
     /// Evaluate the eager arguments in `scope`, then call the function.

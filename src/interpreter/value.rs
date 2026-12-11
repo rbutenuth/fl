@@ -135,15 +135,19 @@ pub struct ValueTypes(u16);
 impl ValueTypes {
     pub const NONE: ValueTypes = ValueTypes(0);
     pub const ALL: ValueTypes = ValueTypes((1 << (ValueType::Function as u16 + 1)) - 1);
+
+    pub const NIL: ValueTypes = ValueTypes::single(ValueType::Nil);
+    pub const INTEGER: ValueTypes = ValueTypes::single(ValueType::Integer);
+    pub const FLOAT: ValueTypes = ValueTypes::single(ValueType::Float);
     /// Integer or Float.
     pub const NUMBER: ValueTypes =
         ValueTypes::single(ValueType::Integer).union(ValueTypes::single(ValueType::Float));
-
-    pub const NIL: ValueTypes =
-        ValueTypes::single(ValueType::Nil);
-
-    pub const FUNCTION: ValueTypes =
-        ValueTypes::single(ValueType::Function);
+    pub const LIST: ValueTypes = ValueTypes::single(ValueType::List);
+    pub const SYMBOL: ValueTypes = ValueTypes::single(ValueType::Symbol);
+    pub const TEXT: ValueTypes = ValueTypes::single(ValueType::Text);
+    pub const MAP: ValueTypes = ValueTypes::single(ValueType::Map);
+    pub const OBJECT: ValueTypes = ValueTypes::single(ValueType::Object);
+    pub const FUNCTION: ValueTypes = ValueTypes::single(ValueType::Function);
 
     pub const fn single(vt: ValueType) -> ValueTypes {
         ValueTypes(1 << vt as u16)
