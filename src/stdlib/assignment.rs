@@ -32,7 +32,12 @@ pub fn add_assignment_functions(scope: &dyn Scope) {
         "Define a variable in the current scope, with optional type. \
             Variable must be unbound in current scope.",
         vec![
-            Parameter::new_from_spec("name", "variable name, may be contain a : followed by allowed types.", "S").unwrap(),
+            Parameter::new_from_spec(
+                "name",
+                "variable name, may be contain a : followed by allowed types.",
+                "S",
+            )
+            .unwrap(),
             Parameter::new_from_spec("value", "value to assign.", "E").unwrap(),
         ],
         false,
@@ -58,7 +63,12 @@ pub fn add_assignment_functions(scope: &dyn Scope) {
         "Define a variable in the glocal scope (use with care), with optional type. \
             Variable must be unbound in global scope.",
         vec![
-            Parameter::new_from_spec("name", "variable name, may be contain a : followed by allowed types", "S").unwrap(),
+            Parameter::new_from_spec(
+                "name",
+                "variable name, may be contain a : followed by allowed types",
+                "S",
+            )
+            .unwrap(),
             Parameter::new_from_spec("value", "value to assign", "E").unwrap(),
         ],
         false,
@@ -67,9 +77,10 @@ pub fn add_assignment_functions(scope: &dyn Scope) {
             scope.define_global(&key, types, p[1].clone())?;
             Ok(Value::Nil)
         }),
-        vec![
-            Sample::new("(list (def-global global-name 42)(undef global-name))", "(nil 42)"),
-        ],
+        vec![Sample::new(
+            "(list (def-global global-name 42)(undef global-name))",
+            "(nil 42)",
+        )],
     );
 
     FlFunction::put_in_scope(
@@ -78,19 +89,41 @@ pub fn add_assignment_functions(scope: &dyn Scope) {
         "undef",
         "Remove a variable in the scope (current or recursive in parent). \
             Returns the value with this name in the scope stored so far.",
-        vec![
-            Parameter::new_from_spec("name", "variable name", "S").unwrap(),
-        ],
+        vec![Parameter::new_from_spec("name", "variable name", "S").unwrap()],
         false,
         Box::new(move |scope: &Arc<dyn Scope>, p: &Vec<Value>| {
             let key = identifier(&p[0])?;
             scope.undefine(&key)
         }),
+        vec![Sample::new(
+            "(list (def-global global-name 42)(undef global-name))",
+            "(nil 42)",
+        )],
+    );
+
+    FlFunction::put_in_scope(
+        scope,
+        "assignment",
+        "set",
+        "Change a variable value in the current scope. \
+            Variable must be bound in current scope or in one of the parents. \
+            Returns the old variable value.",
         vec![
-            Sample::new("(list (def-global global-name 42)(undef global-name))", "(nil 42)"),
+            Parameter::new_from_spec("name", "variable name", "S").unwrap(),
+            Parameter::new_from_spec("value", "value to assign.", "E").unwrap(),
+        ],
+        false,
+        Box::new(move |scope: &Arc<dyn Scope>, p: &Vec<Value>| {
+            let key = identifier(&p[0])?;
+            scope.set(&key, p[1].clone())
+        }),
+        vec![
+            Sample::new("(list (def a:i 42) (set a 43))", "(nil 42)"),
+            Sample::new("(set a 42)", "Error: No mapping for \"a\""),
         ],
     );
 
+    // others functions in fpl:
     // put
     // match-put
     // put-global
