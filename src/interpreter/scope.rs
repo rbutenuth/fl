@@ -29,6 +29,14 @@ pub trait Scope: Send + Sync {
     /// types determines which values are allowed.
     fn define_global(&self, key: &str, value_types: ValueTypes, value: Value) -> Result<(), FlError>;
 
+    /// Remove a value in this scope.
+    /// Returns an Error if there is no mapping in the whole chain.
+    fn undefine(&self, key: &str) -> Result<(), FlError>;
+
+    /// Remove all values in this scope.
+    /// In parameter scopes does not remove the parameters.
+    fn undefine_all(&self) -> Result<(), FlError>;
+
     /// Lookup a symbol, if not found in this scope, walk chain of scopes.
     /// Returns Value::Nil if key is not found in the whole chain.
     fn get(&self, key: &str) -> Value;
@@ -164,6 +172,28 @@ impl Scope for MapScope {
             global = next;
         }
         global.define(key, value_types, value)
+    }
+
+    fn undefine(&self, key: &str) -> Result<(), FlError> {
+        let removed = self
+            .map
+            .write()
+            .expect("scope lock poisoned")
+            .remove(key)
+            .is_some();
+        if removed {
+            Ok(())
+        } else {
+            match self.get_next() {
+                Some(next) => next.undefine(key),
+                None => Err(Self::no_mapping(key)),
+            }
+        }
+    }
+
+    fn undefine_all(&self) -> Result<(), FlError> {
+        self.map.write().expect("scope lock poisoned").clear();
+        Ok(())
     }
 
     fn get(&self, key: &str) -> Value {
@@ -352,6 +382,33 @@ pub mod tests {
         // Without a parent it defines locally.
         global.define_global("h", ValueTypes::ALL, int(8)).unwrap();
         assert_eq!(int(8), global.get("h"));
+    }
+
+    #[test]
+    fn undefine() {
+        let global = Arc::new(MapScope::new(None));
+        define_untyped(global.as_ref(), "a", int(1));
+        let local = MapScope::new(Some(global.clone()));
+        define_untyped(&local, "b", int(2));
+
+        assert!(local.undefine("b").is_ok());
+        assert_eq!(Value::Nil, local.get("b"));
+        // Walks the chain.
+        assert!(local.undefine("a").is_ok());
+        assert_eq!(Value::Nil, global.get("a"));
+        assert!(local.undefine("a").is_err());
+    }
+
+    #[test]
+    fn undefine_all() {
+        let global = Arc::new(MapScope::new(None));
+        define_untyped(global.as_ref(), "a", int(1));
+        let local = MapScope::new(Some(global.clone()));
+        define_untyped(&local, "b", int(2));
+
+        assert!(local.undefine_all().is_ok());
+        assert!(local.entries().is_empty());
+        assert_eq!(int(1), local.get("a"));
     }
 
     #[test]

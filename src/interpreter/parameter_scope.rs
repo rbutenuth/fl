@@ -72,6 +72,14 @@ impl Scope for ParameterScope {
         })
     }
 
+    fn undefine(&self, key: &str) -> Result<(), FlError> {
+        self.reject_parameter(key, || self.map_scope.undefine(key))
+    }
+
+    fn undefine_all(&self) -> Result<(), FlError> {
+        self.map_scope.undefine_all()
+    }
+
     fn get(&self, key: &str) -> Value {
         match self.name_to_index.get(key) {
             Some(&index) => self.parameters[index].clone(),
