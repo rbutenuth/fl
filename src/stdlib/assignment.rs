@@ -1,6 +1,6 @@
-use crate::{FlError, ValueTypes};
-use crate::interpreter::scope::MapScope;
 use crate::interpreter::function::{Parameter, Sample};
+use crate::interpreter::scope::MapScope;
+use crate::{FlError, ValueTypes};
 use crate::{
     Value,
     interpreter::{FlFunction, Scope},
@@ -14,6 +14,16 @@ fn identifier(value: &Value) -> Result<String, FlError> {
     })
 }
 
+fn identifier_and_types(value: &Value) -> Result<(String, ValueTypes), FlError> {
+    let name = identifier(value)?;
+    // "key:spec" restricts the allowed types, e.g. "a:IT".
+    let (key, types) = match name.split_once(':') {
+        Some((key, spec)) => (key, MapScope::type_from_spec(spec)?),
+        None => (name.as_str(), ValueTypes::ALL),
+    };
+    Ok((String::from(key), types))
+}
+
 pub fn add_assignment_functions(scope: &dyn Scope) {
     FlFunction::put_in_scope(
         scope,
@@ -21,24 +31,22 @@ pub fn add_assignment_functions(scope: &dyn Scope) {
         "def",
         "comment",
         vec![
-            Parameter::new_from_spec("name", "left value to compare", "S").unwrap(),
-            Parameter::new_from_spec("value", "right value to compare", "E").unwrap(),
+            Parameter::new_from_spec("name", "variable name, may be contain a : followed by allowed types.", "S").unwrap(),
+            Parameter::new_from_spec("value", "value to assign.", "E").unwrap(),
         ],
         false,
         Box::new(move |scope: &Arc<dyn Scope>, p: &Vec<Value>| {
-            let name = identifier(&p[0])?;
-            // "key:spec" restricts the allowed types, e.g. "a:IT".
-            let (key, types) = match name.split_once(':') {
-                Some((key, spec)) => (key, MapScope::type_from_spec(spec)?),
-                None => (name.as_str(), ValueTypes::ALL),
-            };
-            scope.define(key, types, p[1].clone())?;
+            let (key, types) = identifier_and_types(&p[0])?;
+            scope.define(&key, types, p[1].clone())?;
             Ok(Value::Nil)
         }),
         vec![
             Sample::new("(def a 42)", "nil"),
-            Sample::new("(def b:I 42)", "nil"),
-            Sample::new("(def c:T 42)", "Error: Parameter c expects Text, but got Integer"),
-            ],
+            Sample::new("(def a:I 42)", "nil"),
+            Sample::new(
+                "(def a:T 42)",
+                "Error: Variable a expects Text, but got Integer",
+            ),
+        ],
     );
 }

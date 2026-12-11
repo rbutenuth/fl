@@ -199,7 +199,7 @@ pub fn add_control_structures_functions(scope: &dyn Scope) {
         }),
         vec![
             Sample::new("(throw \"oops\")", "Error: oops"),
-            Sample::new("(throw 1)", "Error: Parameter message expects Text, but got Integer"),
+            Sample::new("(throw 1)", "Error: Variable message expects Text, but got Integer"),
         ],
     );
 
@@ -220,7 +220,7 @@ pub fn add_control_structures_functions(scope: &dyn Scope) {
             Sample::new("(throw-with-id \"oops\" 42)", "Error(42): oops"),
             Sample::new(
                 "(throw-with-id \"oops\" \"x\")",
-                "Error: Parameter id expects Integer, but got Text",
+                "Error: Variable id expects Integer, but got Text",
             ),
         ],
     );

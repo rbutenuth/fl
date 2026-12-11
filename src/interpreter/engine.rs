@@ -50,15 +50,19 @@ impl Engine {
         expression.evaluate(&self.scope)
     }
 
-    pub fn evaluate_string(&self, code: impl Into<String>) -> Vec<Result<Value, FlError>> {
+    pub fn evaluate_string_in_scope(&self, scope: &Arc<dyn Scope>, code: impl Into<String>) -> Vec<Result<Value, FlError>> {
         let mut results = Vec::new();
         for value_or_error in Parser::parser_from_string(&code.into()) {
             match value_or_error {
-                Ok(v) => results.push(self.evaluate(v)),
+                Ok(v) => results.push(v.evaluate(scope)),
                 e => results.push(e),
             }
         }
         results
+    }
+
+    pub fn evaluate_string(&self, code: impl Into<String>) -> Vec<Result<Value, FlError>> {
+        self.evaluate_string_in_scope(&self.scope, code)
     }
 
     pub fn evaluate_to_boolean(p: &Value, scope:&Arc<dyn Scope>) -> Result<bool, FlError> {
@@ -94,7 +98,9 @@ fn expected_error(yields: &str) -> Option<(i64, &str)> {
 mod tests {
     use std::assert_eq;
 
-    use crate::interpreter::Engine;
+    use crate::interpreter::scope::MapScope;
+    use crate::interpreter::{Engine, Scope};
+    use std::sync::Arc;
     use crate::{FlError, Value};
 
     #[test]
@@ -123,8 +129,10 @@ mod tests {
             };
             let name = format!("{}::{}", function.get_package(), function.get_name());
             for sample in function.get_samples() {
+                // Fresh child scope per sample, so samples like (def a 42) don't leak.
+                let scope_per_sample: Arc<dyn Scope> = Arc::new(MapScope::new(Some(engine.scope.clone())));
                 sample_count += 1;
-                let mut results = engine.evaluate_string(sample.expression.as_str());
+                let mut results = engine.evaluate_string_in_scope(&scope_per_sample, sample.expression.as_str());
                 if results.len() != 1 {
                     failures.push(format!(
                         "{}: {}: \"{}\" returned {} results instead of one",

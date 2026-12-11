@@ -114,11 +114,11 @@ impl Parameter {
             let type_with_error = value.as_value_type();
             match type_with_error {
                 Ok(value_type) => Err(FlError::new(format!(
-                    "Parameter {} expects {}, but got {:?}",
+                    "Variable {} expects {}, but got {:?}",
                     name, types, value_type
                 ))),
                 Err(error) => Err(FlError::new(format!(
-                    "Parameter {} expects {}, but got <error> ({})",
+                    "Variable {} expects {}, but got <error> ({})",
                     name,
                     types,
                     error.message()
@@ -550,7 +550,7 @@ mod tests {
         );
         let error = text_only.call(&scope, vec![Value::Integer(1)]).unwrap_err();
         assert_eq!(
-            FlError::new("Parameter s expects Text, but got Integer"),
+            FlError::new("Variable s expects Text, but got Integer"),
             error
         );
     }
