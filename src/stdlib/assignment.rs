@@ -8,15 +8,8 @@ use crate::{
 };
 use std::sync::Arc;
 
-fn identifier(value: &Value) -> Result<String, FlError> {
-    Ok(match value {
-        Value::Parameter(key) => key.symbol.name().to_string(),
-        _ => value.as_symbol()?.name().to_string(),
-    })
-}
-
 fn identifier_and_types(value: &Value) -> Result<(String, ValueTypes), FlError> {
-    let name = identifier(value)?;
+    let name = value.as_identifier()?;
     // "key:spec" restricts the allowed types, e.g. "a:IT".
     let (key, types) = match name.split_once(':') {
         Some((key, spec)) => (key, MapScope::type_from_spec(spec)?),
@@ -183,7 +176,7 @@ pub fn add_assignment_functions(scope: &dyn Scope) {
         vec![Parameter::new_from_spec("name", "variable name", "S").unwrap()],
         false,
         Box::new(move |scope: &Arc<dyn Scope>, p: &Vec<Value>| {
-            let key = identifier(&p[0])?;
+            let key = p[0].as_identifier()?;
             scope.undefine(&key)
         }),
         vec![Sample::new(
@@ -205,7 +198,7 @@ pub fn add_assignment_functions(scope: &dyn Scope) {
         ],
         false,
         Box::new(move |scope: &Arc<dyn Scope>, p: &Vec<Value>| {
-            let key = identifier(&p[0])?;
+            let key = p[0].as_identifier()?;
             scope.set(&key, p[1].clone())
         }),
         vec![

@@ -317,7 +317,7 @@ impl Value {
                     _ => fl_lazy.evaluate()?.as_identifier(),
                 }
             }
-            Value::Parameter(_parameter_placeholder) => todo!(),
+            Value::Parameter(key) => Ok(String::from(key.symbol.name())),
             _ => Err(FlError::new(format!(
                 "Can't convert to identifier: {:?}",
                 self
