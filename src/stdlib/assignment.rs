@@ -29,7 +29,8 @@ pub fn add_assignment_functions(scope: &dyn Scope) {
         scope,
         "assignment",
         "def",
-        "comment",
+        "Define a variable in the current scope, with optional type. \
+            Variable must be unbound in current scope.",
         vec![
             Parameter::new_from_spec("name", "variable name, may be contain a : followed by allowed types.", "S").unwrap(),
             Parameter::new_from_spec("value", "value to assign.", "E").unwrap(),
@@ -44,9 +45,55 @@ pub fn add_assignment_functions(scope: &dyn Scope) {
             Sample::new("(def a 42)", "nil"),
             Sample::new("(def a:I 42)", "nil"),
             Sample::new(
-                "(def a:T 42)",
+                "(def a:t 42)",
                 "Error: Variable a expects Text, but got Integer",
             ),
         ],
     );
+
+    FlFunction::put_in_scope(
+        scope,
+        "assignment",
+        "def-global",
+        "Define a variable in the glocal scope (use with care), with optional type. \
+            Variable must be unbound in global scope.",
+        vec![
+            Parameter::new_from_spec("name", "variable name, may be contain a : followed by allowed types", "S").unwrap(),
+            Parameter::new_from_spec("value", "value to assign", "E").unwrap(),
+        ],
+        false,
+        Box::new(move |scope: &Arc<dyn Scope>, p: &Vec<Value>| {
+            let (key, types) = identifier_and_types(&p[0])?;
+            scope.define_global(&key, types, p[1].clone())?;
+            Ok(Value::Nil)
+        }),
+        vec![
+            Sample::new("(list (def-global global-name 42)(undef global-name))", "(nil 42)"),
+        ],
+    );
+
+    FlFunction::put_in_scope(
+        scope,
+        "assignment",
+        "undef",
+        "Remove a variable in the scope (current or recursive in parent). \
+            Returns the value with this name in the scope stored so far.",
+        vec![
+            Parameter::new_from_spec("name", "variable name", "S").unwrap(),
+        ],
+        false,
+        Box::new(move |scope: &Arc<dyn Scope>, p: &Vec<Value>| {
+            let key = identifier(&p[0])?;
+            scope.undefine(&key)
+        }),
+        vec![
+            Sample::new("(list (def-global global-name 42)(undef global-name))", "(nil 42)"),
+        ],
+    );
+
+    // put
+    // match-put
+    // put-global
+    // set
+    // def-field
 }

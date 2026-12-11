@@ -72,7 +72,7 @@ impl Scope for ParameterScope {
         })
     }
 
-    fn undefine(&self, key: &str) -> Result<(), FlError> {
+    fn undefine(&self, key: &str) -> Result<Value, FlError> {
         self.reject_parameter(key, || self.map_scope.undefine(key))
     }
 

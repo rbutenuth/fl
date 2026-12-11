@@ -31,7 +31,7 @@ pub trait Scope: Send + Sync {
 
     /// Remove a value in this scope.
     /// Returns an Error if there is no mapping in the whole chain.
-    fn undefine(&self, key: &str) -> Result<(), FlError>;
+    fn undefine(&self, key: &str) -> Result<Value, FlError>;
 
     /// Remove all values in this scope.
     /// In parameter scopes does not remove the parameters.
@@ -174,19 +174,19 @@ impl Scope for MapScope {
         global.define(key, value_types, value)
     }
 
-    fn undefine(&self, key: &str) -> Result<(), FlError> {
+    fn undefine(&self, key: &str) -> Result<Value, FlError> {
         let removed = self
             .map
             .write()
             .expect("scope lock poisoned")
-            .remove(key)
-            .is_some();
-        if removed {
-            Ok(())
-        } else {
-            match self.get_next() {
-                Some(next) => next.undefine(key),
-                None => Err(Self::no_mapping(key)),
+            .remove(key);
+        match removed {
+            Some(node) => Ok(node.into_inner().expect("node lock poisoned").value),
+            None => {
+                match self.get_next() {
+                    Some(next) => next.undefine(key),
+                    None => Err(Self::no_mapping(key)),
+                }
             }
         }
     }
