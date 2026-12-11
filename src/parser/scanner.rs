@@ -10,8 +10,8 @@ struct CharWithPosition {
     value: char,
 }
 
-const NON_SYMBOL_CHARS: &str = "'\"()[] {}:;";
-const ILLEGAL_CHARS: &str = "[]{}:"; // reservered for future use
+const NON_SYMBOL_CHARS: &str = "'\"()[] {};";
+const ILLEGAL_CHARS: &str = "[]{}"; // reservered for future use
 
 pub struct Scanner {
     position: Position, // The position of the next character we read.
