@@ -70,7 +70,7 @@ impl Engine {
         match p {
             Value::Nil => Ok(false),
             Value::Integer(i) => Ok(*i != 0),
-            Value::Float(f) => Ok(*f != 0.0),
+            Value::Real(f) => Ok(*f != 0.0),
             Value::List(list) => Ok(!list.is_empty()),
             Value::Symbol(_symbol) => Ok(true),
             Value::Text(s) => Ok(s.len() != 0),

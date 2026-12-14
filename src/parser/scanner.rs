@@ -255,7 +255,7 @@ impl Scanner {
                 }
                 d_value *= (10 as f64).powi(if negative_exponent { -exp_value } else { exp_value });
             }
-            Token::new_with_pos(Type::TFloat { value: if negative {-d_value} else {d_value} }, start)
+            Token::new_with_pos(Type::TReal { value: if negative {-d_value} else {d_value} }, start)
         } else {
             Token::new_with_pos(Type::TInteger { value: if negative {-value} else {value} }, start)
         }

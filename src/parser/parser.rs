@@ -40,7 +40,7 @@ impl Parser {
             TLeftParen => self.list(position),
             TQuote => self.quote(position),
             TInteger { value } => Ok(self.integer(value)),
-            TFloat { value } => Ok(self.float(value)),
+            TReal { value } => Ok(self.real(value)),
             TSymbol { value, comment } => Ok(self.symbol(value, comment, Some(position))),
             TText { value } => Ok(self.text(value)),
             NonScanable { message } => Err(FlError::new(&*message).with_position(position)),
@@ -65,9 +65,9 @@ impl Parser {
         Value::Integer(i)
     }
 
-    fn float(&mut self, f: f64) -> Value {
+    fn real(&mut self, f: f64) -> Value {
         self.fetch_next_token();
-        Value::Float(f)
+        Value::Real(f)
     }
 
     fn symbol(
@@ -143,9 +143,9 @@ mod tests {
     }
 
     #[test]
-    fn test_float_constant() {
+    fn test_real_constant() {
         let mut p = Parser::parser_from_string("3.14");
-        assert_eq!(Value::Float(3.14), p.next().unwrap().unwrap());
+        assert_eq!(Value::Real(3.14), p.next().unwrap().unwrap());
     }
 
     #[test]

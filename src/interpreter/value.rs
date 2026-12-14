@@ -67,7 +67,7 @@ impl FlLazy {
 pub enum Value {
     Nil,
     Integer(i64),
-    Float(f64),
+    Real(f64),
     List(FlList),
     Symbol(Symbol),
     Text(Arc<str>),
@@ -83,7 +83,7 @@ impl Clone for Value {
         match self {
             Self::Nil => Self::Nil,
             Self::Integer(i) => Self::Integer(*i),
-            Self::Float(f) => Self::Float(*f),
+            Self::Real(f) => Self::Real(*f),
             Self::Symbol(s) => Self::Symbol(s.clone()),
             Self::Text(s) => Self::Text(s.clone()),
             Self::List(list) => Self::List(list.clone()),
@@ -102,7 +102,7 @@ impl Clone for Value {
 pub enum ValueType {
     Nil,
     Integer,
-    Float,
+    Real,
     List,
     Symbol,
     Text,
@@ -116,7 +116,7 @@ impl ValueType {
     pub const ALL: [ValueType; 9] = [
         ValueType::Nil,
         ValueType::Integer,
-        ValueType::Float,
+        ValueType::Real,
         ValueType::List,
         ValueType::Symbol,
         ValueType::Text,
@@ -139,10 +139,10 @@ impl ValueTypes {
 
     pub const NIL: ValueTypes = ValueTypes::single(ValueType::Nil);
     pub const INTEGER: ValueTypes = ValueTypes::single(ValueType::Integer);
-    pub const FLOAT: ValueTypes = ValueTypes::single(ValueType::Float);
-    /// Integer or Float.
+    pub const REAL: ValueTypes = ValueTypes::single(ValueType::Real);
+    /// Integer or Real.
     pub const NUMBER: ValueTypes =
-        ValueTypes::single(ValueType::Integer).union(ValueTypes::single(ValueType::Float));
+        ValueTypes::single(ValueType::Integer).union(ValueTypes::single(ValueType::Real));
     pub const LIST: ValueTypes = ValueTypes::single(ValueType::List);
     pub const SYMBOL: ValueTypes = ValueTypes::single(ValueType::Symbol);
     pub const TEXT: ValueTypes = ValueTypes::single(ValueType::Text);
@@ -169,7 +169,7 @@ impl From<ValueType> for ValueTypes {
     }
 }
 
-/// `ValueType::Integer | ValueType::Float`
+/// `ValueType::Integer | ValueType::Real`
 impl std::ops::BitOr for ValueType {
     type Output = ValueTypes;
 
@@ -195,7 +195,7 @@ impl std::ops::BitOr for ValueTypes {
     }
 }
 
-/// Lists the types, e.g. "Integer or Float".
+/// Lists the types, e.g. "Integer or Real".
 impl fmt::Display for ValueTypes {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let mut first = true;
@@ -213,14 +213,14 @@ impl fmt::Display for ValueTypes {
     }
 }
 
-/// Does only work for "simple" types: Nil, Integer, Float, Text, Symbol, Function.
+/// Does only work for "simple" types: Nil, Integer, Real, Text, Symbol, Function.
 /// All others are always considered as not equal.
 impl PartialEq for Value {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
             (Value::Nil, Value::Nil) => true,
             (Value::Integer(s), Value::Integer(o)) => s == o,
-            (Value::Float(s), Value::Float(o)) => s == o,
+            (Value::Real(s), Value::Real(o)) => s == o,
             (Value::Text(s), Value::Text(o)) => s == o,
             (Value::Symbol(s), Value::Symbol(o)) => s == o,
             (Value::Function(s), Value::Function(o)) => Arc::ptr_eq(s, o),
@@ -234,7 +234,7 @@ impl Value {
         match self {
             Value::Nil => true,
             Value::Integer(_) => true,
-            Value::Float(_) => true,
+            Value::Real(_) => true,
             Value::List(_) => false,
             Value::Symbol(_) => false,
             Value::Text(_) => true,
@@ -250,7 +250,7 @@ impl Value {
         match self {
             Value::Nil => Ok(ValueType::Nil),
             Value::Integer(_) => Ok(ValueType::Integer),
-            Value::Float(_) => Ok(ValueType::Float),
+            Value::Real(_) => Ok(ValueType::Real),
             Value::List(_) => Ok(ValueType::List),
             Value::Symbol(..) => Ok(ValueType::Symbol),
             Value::Text(_) => Ok(ValueType::Text),
@@ -269,10 +269,10 @@ impl Value {
         }
     }
 
-    pub fn as_float(&self) -> Result<f64, FlError> {
+    pub fn real(&self) -> Result<f64, FlError> {
         match self {
-            Value::Float(f) => Ok(*f),
-            _ => Err(FlError::new(format!("Not a float: {:?}", self))),
+            Value::Real(f) => Ok(*f),
+            _ => Err(FlError::new(format!("Not a real: {:?}", self))),
         }
     }
 
@@ -340,7 +340,7 @@ impl Value {
             Value::Object() => todo!(),
             Value::Parameter(p) => p.evaluate(scope),
             Value::Lazy(l) => l.evaluate(),
-            // Nil, Integer, Float, Text, Function: just clone
+            // Nil, Integer, Real, Text, Function: just clone
             _ => Ok(self.clone()),
         }
     }
@@ -403,7 +403,7 @@ impl fmt::Display for Value {
         match self {
             Value::Nil => write!(f, "nil")?,
             Value::Integer(i) => write!(f, "{}", i)?,
-            Value::Float(d) => write!(f, "{}", d)?,
+            Value::Real(d) => write!(f, "{}", d)?,
             Value::List(list) => Value::fmt_list(f, list)?,
             Value::Symbol(symbol) => write!(f, "{}", symbol.name())?,
             Value::Text(text) => write!(f, "\"{}\"", text)?,
@@ -431,7 +431,7 @@ mod tests {
     #[test]
     fn value_types_contains() {
         assert!(ValueTypes::NUMBER.contains(ValueType::Integer));
-        assert!(ValueTypes::NUMBER.contains(ValueType::Float));
+        assert!(ValueTypes::NUMBER.contains(ValueType::Real));
         assert!(!ValueTypes::NUMBER.contains(ValueType::Text));
         assert!(!ValueTypes::NONE.contains(ValueType::Nil));
         for vt in ValueType::ALL {
@@ -446,14 +446,14 @@ mod tests {
         assert!(text_or_symbol.contains(ValueType::Text));
         assert!(text_or_symbol.contains(ValueType::Symbol));
         assert!(!text_or_symbol.contains(ValueType::Integer));
-        assert_eq!(ValueTypes::NUMBER, ValueType::Integer | ValueType::Float);
+        assert_eq!(ValueTypes::NUMBER, ValueType::Integer | ValueType::Real);
         assert!((ValueTypes::NUMBER | ValueType::Text).contains(ValueType::Text));
         assert_eq!(ValueTypes::ALL, ValueTypes::NUMBER | ValueTypes::ALL);
     }
 
     #[test]
     fn value_typess_display() {
-        assert_eq!("Integer or Float", ValueTypes::NUMBER.to_string());
+        assert_eq!("Integer or Real", ValueTypes::NUMBER.to_string());
         assert_eq!("Text", ValueTypes::single(ValueType::Text).to_string());
         assert_eq!("nothing", ValueTypes::NONE.to_string());
     }
@@ -462,7 +462,7 @@ mod tests {
     fn type_names_the_variant() {
         assert_eq!(Ok(ValueType::Nil), Value::Nil.as_value_type());
         assert_eq!(Ok(ValueType::Integer), Value::Integer(1).as_value_type());
-        assert_eq!(Ok(ValueType::Float), Value::Float(1.0).as_value_type());
+        assert_eq!(Ok(ValueType::Real), Value::Real(1.0).as_value_type());
         assert_eq!(
             Ok(ValueType::List),
             Value::List(FlList::empty()).as_value_type()

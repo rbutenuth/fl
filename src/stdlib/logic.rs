@@ -109,7 +109,7 @@ pub fn add_logic_functions(scope: &dyn Scope) {
         scope,
         "is-double",
         "Is the value a double (floating point number)?",
-        |v| matches!(v, Value::Float(_)),
+        |v| matches!(v, Value::Real(_)),
         vec![
             Sample::new("(is-double 4.2)", "1"),
             Sample::new("(is-double 42)", "0"),
@@ -121,7 +121,7 @@ pub fn add_logic_functions(scope: &dyn Scope) {
         scope,
         "is-number",
         "Is the value a number (integer or double)?",
-        |v| matches!(v, Value::Integer(_) | Value::Float(_)),
+        |v| matches!(v, Value::Integer(_) | Value::Real(_)),
         vec![
             Sample::new("(is-number 42)", "1"),
             Sample::new("(is-number 4.2)", "1"),

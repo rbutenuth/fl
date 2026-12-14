@@ -9,7 +9,7 @@ pub enum Type {
     TInteger {
         value: i64,
     },
-    TFloat {
+    TReal {
         value: f64,
     },
     TSymbol {
@@ -31,7 +31,7 @@ impl Display for Type {
             Self::TRightParen => write!(f, ")"),
             Self::TQuote => write!(f, "'"),
             Self::TInteger { value } => write!(f, "{}", value),
-            Self::TFloat { value } => write!(f, "{}", value),
+            Self::TReal { value } => write!(f, "{}", value),
             Self::TSymbol{ value, comment} => match comment {
                 Some(c) => write!(f, "\n; {}\n{}", c, value),
                 None => write!(f, "{}", value),
@@ -94,8 +94,8 @@ mod tests {
     }
 
     #[test]
-    fn test_float64() {
-        let t = Type::TFloat { value: 3.14 };
+    fn test_real() {
+        let t = Type::TReal { value: 3.14 };
         assert_eq!(t.to_string(), "3.14");
     }
 

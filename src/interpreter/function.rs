@@ -48,7 +48,7 @@ impl Parameter {
     /// `type_spec` is a String describing the parameter. One letter per type, with a special meaning for `E`
     /// * N: Nil
     /// * I: Integer
-    /// * D: Float
+    /// * R: Real
     /// * L: List
     /// * S: Symbol
     /// * T: Text
@@ -69,7 +69,7 @@ impl Parameter {
             let value_type = match letter.to_ascii_uppercase() {
                 'N' => ValueType::Nil,
                 'I' => ValueType::Integer,
-                'D' => ValueType::Float,
+                'R' => ValueType::Real,
                 'L' => ValueType::List,
                 'S' => ValueType::Symbol,
                 'T' => ValueType::Text,
@@ -374,7 +374,7 @@ pub fn evaluate_to_integer(scope: &Arc<dyn Scope>, value: Value) -> Result<i64, 
 /// Evaluate `value` and return the float it evaluates to. Any other result is an error.
 pub fn evaluate_to_float(scope: &Arc<dyn Scope>, value: Value) -> Result<f64, FlError> {
     match value.evaluate(scope)? {
-        Value::Float(f) => Ok(f),
+        Value::Real(f) => Ok(f),
         other => Err(FlError::new(format!("expected integer, got {:?}", other))),
     }
 }
@@ -480,7 +480,7 @@ mod tests {
             Box::new(
                 |_scope: &Arc<dyn Scope>, parameters: &Vec<Value>| match &parameters[0] {
                     Value::Integer(i) => Ok(Value::Integer(i * 2)),
-                    Value::Float(f) => Ok(Value::Float(f * 2.0)),
+                    Value::Real(f) => Ok(Value::Real(f * 2.0)),
                     other => Err(FlError::new(format!(
                         "expected integer or float, got {:?}",
                         other
@@ -495,8 +495,8 @@ mod tests {
             multiply_by_2.call(&scope, vec![Value::Integer(21)])
         );
         assert_eq!(
-            Ok(Value::Float(3.0)),
-            multiply_by_2.call(&scope, vec![Value::Float(1.5)])
+            Ok(Value::Real(3.0)),
+            multiply_by_2.call(&scope, vec![Value::Real(1.5)])
         );
         assert!(
             multiply_by_2
@@ -522,7 +522,7 @@ mod tests {
     fn evaluate_to_integer_rejects_other_values() {
         let scope: Arc<dyn Scope> = Arc::new(MapScope::new(None));
 
-        assert!(evaluate_to_integer(&scope, Value::Float(1.0)).is_err());
+        assert!(evaluate_to_integer(&scope, Value::Real(1.0)).is_err());
         assert!(evaluate_to_integer(&scope, Value::Nil).is_err());
     }
 
@@ -576,7 +576,7 @@ mod tests {
 
     #[test]
     fn new_from_spec_parses_types_and_eager() {
-        let p = Parameter::new_from_spec("p", "", "IDE").unwrap();
+        let p = Parameter::new_from_spec("p", "", "IRE").unwrap();
         assert_eq!(ValueTypes::NUMBER, p.types);
         assert!(p.eager);
 
@@ -596,7 +596,7 @@ mod tests {
 
     #[test]
     fn new_from_spec_ignores_case() {
-        let p = Parameter::new_from_spec("p", "", "idE").unwrap();
+        let p = Parameter::new_from_spec("p", "", "irE").unwrap();
         assert_eq!(ValueTypes::NUMBER, p.types);
         assert!(p.eager);
     }

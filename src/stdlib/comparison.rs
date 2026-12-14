@@ -19,9 +19,9 @@ fn equals(left_value: &Value, right_value: &Value) -> bool {
     match (left_value, right_value) {
         (Value::Nil, Value::Nil) => true,
         (Value::Integer(left), Value::Integer(right)) => left == right,
-        (Value::Float(left), Value::Float(right)) => left == right,
-        (Value::Float(left), Value::Integer(right)) => *left == *right as f64,
-        (Value::Integer(left), Value::Float(right)) => *left as f64 == *right,
+        (Value::Real(left), Value::Real(right)) => left == right,
+        (Value::Real(left), Value::Integer(right)) => *left == *right as f64,
+        (Value::Integer(left), Value::Real(right)) => *left as f64 == *right,
         (Value::Text(left), Value::Text(right)) => left == right,
         // Everything else is false
         _ => false,
@@ -36,9 +36,9 @@ fn compare(left_value: &Value, right_value: &Value) -> Option<Ordering> {
         (Value::Nil, _) => Some(Ordering::Less),
         (_, Value::Nil) => Some(Ordering::Greater),
         (Value::Integer(left), Value::Integer(right)) => left.partial_cmp(right),
-        (Value::Float(left), Value::Float(right)) => left.partial_cmp(right),
-        (Value::Float(left), Value::Integer(right)) => left.partial_cmp(&(*right as f64)),
-        (Value::Integer(left), Value::Float(right)) => (*left as f64).partial_cmp(right),
+        (Value::Real(left), Value::Real(right)) => left.partial_cmp(right),
+        (Value::Real(left), Value::Integer(right)) => left.partial_cmp(&(*right as f64)),
+        (Value::Integer(left), Value::Real(right)) => (*left as f64).partial_cmp(right),
         (Value::Text(left), Value::Text(right)) => left.partial_cmp(right),
         _ => None,
     }
@@ -58,8 +58,8 @@ fn add_ordering_function(
         name,
         comment,
         vec![
-            Parameter::new_from_spec("left", "left value to compare", "NIDTE").unwrap(),
-            Parameter::new_from_spec("right", "right value to compare", "NIDTE").unwrap(),
+            Parameter::new_from_spec("left", "left value to compare", "NIRTE").unwrap(),
+            Parameter::new_from_spec("right", "right value to compare", "NIRTE").unwrap(),
         ],
         false,
         Box::new(move |_scope: &Arc<dyn Scope>, p: &Vec<Value>| {
@@ -76,8 +76,8 @@ pub fn add_comparison_functions(scope: &dyn Scope) {
         "eq",
         "Compare two values for equality.",
         vec![
-            Parameter::new_from_spec("left", "left value to compare", "NIDTE").unwrap(),
-            Parameter::new_from_spec("right", "right value to compare", "NIDTE").unwrap(),
+            Parameter::new_from_spec("left", "left value to compare", "NIRTE").unwrap(),
+            Parameter::new_from_spec("right", "right value to compare", "NIRTE").unwrap(),
         ],
         false,
         Box::new(|_scope: &Arc<dyn Scope>, p: &Vec<Value>| bool_to_result(equals(&p[0], &p[1]))),
@@ -103,8 +103,8 @@ pub fn add_comparison_functions(scope: &dyn Scope) {
         "ne",
         "Compare two values for not equality.",
         vec![
-            Parameter::new_from_spec("left", "left value to compare", "NIDTE").unwrap(),
-            Parameter::new_from_spec("right", "right value to compare", "NIDTE").unwrap(),
+            Parameter::new_from_spec("left", "left value to compare", "NIRTE").unwrap(),
+            Parameter::new_from_spec("right", "right value to compare", "NIRTE").unwrap(),
         ],
         false,
         Box::new(|_scope: &Arc<dyn Scope>, p: &Vec<Value>| bool_to_result(!equals(&p[0], &p[1]))),
