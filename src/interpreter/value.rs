@@ -337,10 +337,9 @@ impl Value {
         match self {
             Value::List(list) => Self::evaluate_list(scope, list),
             Value::Symbol(s) => Ok(scope.get(s.name())),
-            Value::Object() => todo!(),
             Value::Parameter(p) => p.evaluate(scope),
             Value::Lazy(l) => l.evaluate(),
-            // Nil, Integer, Real, Text, Function: just clone
+            // Nil, Integer, Real, Text, Object, Function: just clone
             _ => Ok(self.clone()),
         }
     }
@@ -407,7 +406,7 @@ impl fmt::Display for Value {
             Value::List(list) => Value::fmt_list(f, list)?,
             Value::Symbol(symbol) => write!(f, "{}", symbol.name())?,
             Value::Text(text) => write!(f, "\"{}\"", text)?,
-            Value::Dict(_dict) =>  write!(f, "todo: dict")?,
+            Value::Dict(dict) =>  write!(f, "<dict with {} entries>", dict.number_of_entries())?,
             Value::Object() => todo!(),
             Value::Function(function) => write!(f, "<function {}>", function.get_name())?,
             Value::Lazy(l) => write!(f, "{}", l.original_expression())?,
