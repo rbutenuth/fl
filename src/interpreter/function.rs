@@ -73,7 +73,7 @@ impl Parameter {
                 'L' => ValueType::List,
                 'S' => ValueType::Symbol,
                 'T' => ValueType::Text,
-                'M' => ValueType::Map,
+                'M' => ValueType::Dict,
                 'O' => ValueType::Object,
                 'F' => ValueType::Function,
                 'E' => {
@@ -586,7 +586,7 @@ mod tests {
                 | ValueType::List
                 | ValueType::Symbol
                 | ValueType::Text
-                | ValueType::Map
+                | ValueType::Dict
                 | ValueType::Object
                 | ValueType::Function,
             p.types

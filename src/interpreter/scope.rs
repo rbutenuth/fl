@@ -100,7 +100,7 @@ impl MapScope {
                 'L' => ValueType::List,
                 'S' => ValueType::Symbol,
                 'T' => ValueType::Text,
-                'M' => ValueType::Map,
+                'M' => ValueType::Dict,
                 'O' => ValueType::Object,
                 'F' => ValueType::Function,
                 _ => {

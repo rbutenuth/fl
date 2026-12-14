@@ -166,12 +166,12 @@ pub fn add_logic_functions(scope: &dyn Scope) {
 
     add_type_predicate(
         scope,
-        "is-map",
-        "Is the value a map?",
-        |v| matches!(v, Value::Map()),
+        "is-dict",
+        "Is the value a dictionary?",
+        |v| matches!(v, Value::Dict()),
         vec![
-            Sample::new("(is-map 42)", "0"),
-            Sample::new("(is-map '(a b))", "0"),
+            Sample::new("(is-dict 42)", "0"),
+            Sample::new("(is-dict '(a b))", "0"),
         ],
     );
 

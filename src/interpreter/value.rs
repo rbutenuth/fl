@@ -70,7 +70,7 @@ pub enum Value {
     List(FlList),
     Symbol(Symbol),
     Text(Arc<str>),
-    Map(),    // TODO: implement
+    Dict(),    // TODO: implement
     Object(), // TODO: implement
     Function(Arc<FlFunction>),
     Lazy(Arc<FlLazy>),
@@ -86,7 +86,7 @@ impl Clone for Value {
             Self::Symbol(s) => Self::Symbol(s.clone()),
             Self::Text(s) => Self::Text(s.clone()),
             Self::List(list) => Self::List(list.clone()),
-            Self::Map() => Self::Map(),
+            Self::Dict() => Self::Dict(),
             Self::Object() => Self::Object(),
             Self::Function(f) => Self::Function(f.clone()),
             Self::Lazy(l) => Self::Lazy(l.clone()),
@@ -105,7 +105,7 @@ pub enum ValueType {
     List,
     Symbol,
     Text,
-    Map,
+    Dict,
     Object,
     Function,
 }
@@ -119,7 +119,7 @@ impl ValueType {
         ValueType::List,
         ValueType::Symbol,
         ValueType::Text,
-        ValueType::Map,
+        ValueType::Dict,
         ValueType::Object,
         ValueType::Function,
     ];
@@ -145,7 +145,7 @@ impl ValueTypes {
     pub const LIST: ValueTypes = ValueTypes::single(ValueType::List);
     pub const SYMBOL: ValueTypes = ValueTypes::single(ValueType::Symbol);
     pub const TEXT: ValueTypes = ValueTypes::single(ValueType::Text);
-    pub const MAP: ValueTypes = ValueTypes::single(ValueType::Map);
+    pub const DICT: ValueTypes = ValueTypes::single(ValueType::Dict);
     pub const OBJECT: ValueTypes = ValueTypes::single(ValueType::Object);
     pub const FUNCTION: ValueTypes = ValueTypes::single(ValueType::Function);
 
@@ -237,7 +237,7 @@ impl Value {
             Value::List(_) => false,
             Value::Symbol(_) => false,
             Value::Text(_) => true,
-            Value::Map() => todo!(),
+            Value::Dict() => todo!(),
             Value::Object() => todo!(),
             Value::Function(_) => true,
             Value::Lazy(_) => false,
@@ -253,7 +253,7 @@ impl Value {
             Value::List(_) => Ok(ValueType::List),
             Value::Symbol(..) => Ok(ValueType::Symbol),
             Value::Text(_) => Ok(ValueType::Text),
-            Value::Map() => Ok(ValueType::Map),
+            Value::Dict() => Ok(ValueType::Dict),
             Value::Object() => Ok(ValueType::Object),
             Value::Function(_) => Ok(ValueType::Function),
             Value::Lazy(l) => l.evaluate()?.as_value_type(),
@@ -296,7 +296,7 @@ impl Value {
         }
     }
 
-    // TODO: as_map, as_object
+    // TODO: as_dict, as_object
 
     pub fn as_function(&self) -> Result<Arc<FlFunction>, FlError> {
         match self {
@@ -329,7 +329,7 @@ impl Value {
         match self {
             Value::List(list) => Self::evaluate_list(scope, list),
             Value::Symbol(s) => Ok(scope.get(s.name())),
-            Value::Map() => todo!(),
+            Value::Dict() => todo!(),
             Value::Object() => todo!(),
             Value::Parameter(p) => p.evaluate(scope),
             Value::Lazy(l) => l.evaluate(),
@@ -400,7 +400,7 @@ impl fmt::Display for Value {
             Value::List(list) => Value::fmt_list(f, list)?,
             Value::Symbol(symbol) => write!(f, "{}", symbol.name())?,
             Value::Text(text) => write!(f, "\"{}\"", text)?,
-            Value::Map() => todo!(),
+            Value::Dict() => todo!(),
             Value::Object() => todo!(),
             Value::Function(function) => write!(f, "<function {}>", function.get_name())?,
             Value::Lazy(l) => write!(f, "{}", l.original_expression())?,
@@ -465,7 +465,7 @@ mod tests {
             Ok(ValueType::Text),
             Value::Text(Arc::from("t")).as_value_type()
         );
-        assert_eq!(Ok(ValueType::Map), Value::Map().as_value_type());
+        assert_eq!(Ok(ValueType::Dict), Value::Dict().as_value_type());
         assert_eq!(Ok(ValueType::Object), Value::Object().as_value_type());
         let function = FlFunction::new(
             Position::anonymous_start(),

@@ -5,7 +5,7 @@ use crate::interpreter::lambda;
 use crate::interpreter::scope::MapScope;
 use crate::interpreter::{FlFunction, Parameter, Scope};
 use crate::list::list_functions_scope_filler;
-use crate::stdlib::{assignment, comparison};
+use crate::stdlib::{assignment, comparison, dict};
 use crate::{FlError, Value, ValueTypes};
 use crate::{parser::Parser, stdlib::arithmetic, stdlib::logic, stdlib::control_structures};
 
@@ -42,6 +42,7 @@ impl Engine {
         control_structures::add_control_structures_functions(global.as_ref());
         lambda::add_lambda_functions(global.as_ref());
         assignment::add_assignment_functions(global.as_ref());
+        dict::add_dict_functions(global.as_ref());
 
         Engine { scope: global }
     }
@@ -73,7 +74,7 @@ impl Engine {
             Value::List(list) => Ok(!list.is_empty()),
             Value::Symbol(_symbol) => Ok(true),
             Value::Text(s) => Ok(s.len() != 0),
-            Value::Map() => todo!(),
+            Value::Dict() => todo!(),
             Value::Object() => todo!(),
             Value::Function(_fl_function) => Ok(true),
             Value::Lazy(l) => Self::evaluate_to_boolean(&l.evaluate()?, scope),
