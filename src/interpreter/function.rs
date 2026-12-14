@@ -52,7 +52,7 @@ impl Parameter {
     /// * L: List
     /// * S: Symbol
     /// * T: Text
-    /// * M: Map
+    /// * D: Dict
     /// * O: Object
     /// * F: Function
     /// * E: Eager evaluation
@@ -73,7 +73,7 @@ impl Parameter {
                 'L' => ValueType::List,
                 'S' => ValueType::Symbol,
                 'T' => ValueType::Text,
-                'M' => ValueType::Dict,
+                'D' => ValueType::Dict,
                 'O' => ValueType::Object,
                 'F' => ValueType::Function,
                 'E' => {
@@ -580,7 +580,7 @@ mod tests {
         assert_eq!(ValueTypes::NUMBER, p.types);
         assert!(p.eager);
 
-        let p = Parameter::new_from_spec("p", "", "NLSTMOF").unwrap();
+        let p = Parameter::new_from_spec("p", "", "NLSTDOF").unwrap();
         assert_eq!(
             ValueType::Nil
                 | ValueType::List

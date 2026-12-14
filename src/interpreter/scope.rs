@@ -95,7 +95,7 @@ impl MapScope {
     /// * L: List
     /// * S: Symbol
     /// * T: Text
-    /// * M: Dict
+    /// * D: Dict
     /// * O: Object
     /// * F: Function
     /// In case of no letter provided (except E), all types are allowed.
@@ -110,7 +110,7 @@ impl MapScope {
                 'L' => ValueType::List,
                 'S' => ValueType::Symbol,
                 'T' => ValueType::Text,
-                'M' => ValueType::Dict,
+                'D' => ValueType::Dict,
                 'O' => ValueType::Object,
                 'F' => ValueType::Function,
                 _ => {

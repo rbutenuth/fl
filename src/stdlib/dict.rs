@@ -41,7 +41,7 @@ pub fn add_dict_functions(scope: &dyn Scope) {
         "dict-get",
         "Get the value for a key from a dictionary, nil if the key is not in the dictionary.",
         vec![
-            Parameter::new_from_spec("dict", "the dictionary to read from", "ME").unwrap(),
+            Parameter::new_from_spec("dict", "the dictionary to read from", "DE").unwrap(),
             Parameter::new_from_spec("key", "key to look up", "TE").unwrap(),
         ],
         false,
@@ -62,7 +62,7 @@ pub fn add_dict_functions(scope: &dyn Scope) {
         "Define a key in a dictionary, with a type spec restricting the allowed values. \
             The key must not be defined in the dictionary yet.",
         vec![
-            Parameter::new_from_spec("dict", "the dictionary to change", "ME").unwrap(),
+            Parameter::new_from_spec("dict", "the dictionary to change", "DE").unwrap(),
             Parameter::new_from_spec("key", "key to define", "TE").unwrap(),
             Parameter::new_from_spec(
                 "typespec",
@@ -98,7 +98,7 @@ pub fn add_dict_functions(scope: &dyn Scope) {
         "Replace the value of an existing key in a dictionary, the new value must match \
             the type spec given in dict-def. Returns the old value.",
         vec![
-            Parameter::new_from_spec("dict", "the dictionary to change", "ME").unwrap(),
+            Parameter::new_from_spec("dict", "the dictionary to change", "DE").unwrap(),
             Parameter::new_from_spec("key", "key to change", "TE").unwrap(),
             Parameter::new_from_spec("value", "new value", "E").unwrap(),
         ],
@@ -118,7 +118,7 @@ pub fn add_dict_functions(scope: &dyn Scope) {
         "dict",
         "dict-keys",
         "Return a list with all keys of a dictionary, in no particular order.",
-        vec![Parameter::new_from_spec("dict", "the dictionary to read from", "ME").unwrap()],
+        vec![Parameter::new_from_spec("dict", "the dictionary to read from", "DE").unwrap()],
         false,
         Box::new(|_scope: &Arc<dyn Scope>, p: &Vec<Value>| {
             let keys: Vec<String> = p[0]
@@ -141,7 +141,7 @@ pub fn add_dict_functions(scope: &dyn Scope) {
         "dict",
         "dict-values",
         "Return a list with all values of a dictionary, in no particular order.",
-        vec![Parameter::new_from_spec("dict", "the dictionary to read from", "ME").unwrap()],
+        vec![Parameter::new_from_spec("dict", "the dictionary to read from", "DE").unwrap()],
         false,
         Box::new(|_scope: &Arc<dyn Scope>, p: &Vec<Value>| {
             let values = p[0]
@@ -164,7 +164,7 @@ pub fn add_dict_functions(scope: &dyn Scope) {
         "dict-entries",
         "Return a list with all entries of a dictionary, in no particular order. \
             Each entry is a list with two elements: key and value.",
-        vec![Parameter::new_from_spec("dict", "the dictionary to read from", "ME").unwrap()],
+        vec![Parameter::new_from_spec("dict", "the dictionary to read from", "DE").unwrap()],
         false,
         Box::new(|_scope: &Arc<dyn Scope>, p: &Vec<Value>| {
             let entries = p[0]
@@ -191,7 +191,7 @@ pub fn add_dict_functions(scope: &dyn Scope) {
         "dict",
         "dict-size",
         "Return the number of entries in a dictionary.",
-        vec![Parameter::new_from_spec("dict", "the dictionary to count", "ME").unwrap()],
+        vec![Parameter::new_from_spec("dict", "the dictionary to count", "DE").unwrap()],
         false,
         Box::new(|_scope: &Arc<dyn Scope>, p: &Vec<Value>| {
             Ok(Value::Integer(p[0].as_dict()?.number_of_entries() as i64))
