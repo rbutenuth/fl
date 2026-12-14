@@ -168,7 +168,7 @@ pub fn add_logic_functions(scope: &dyn Scope) {
         scope,
         "is-dict",
         "Is the value a dictionary?",
-        |v| matches!(v, Value::Dict()),
+        |v| matches!(v, Value::Dict(_)),
         vec![
             Sample::new("(is-dict 42)", "0"),
             Sample::new("(is-dict '(a b))", "0"),

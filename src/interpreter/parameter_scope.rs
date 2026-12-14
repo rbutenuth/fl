@@ -110,4 +110,8 @@ impl Scope for ParameterScope {
         entries.extend(self.map_scope.entries());
         entries
     }
+
+    fn number_of_entries(&self) -> usize {
+        self.name_to_index.len() + self.map_scope.number_of_entries()
+    }
 }

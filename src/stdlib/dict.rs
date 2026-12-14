@@ -1,17 +1,204 @@
 use std::sync::Arc;
 use crate::interpreter::function::{Parameter, Sample};
-use crate::{Value, interpreter::{FlFunction, Scope}};
+use crate::interpreter::scope::MapScope;
+use crate::list::FlList;
+use crate::{FlError, Value, interpreter::{FlFunction, Scope}};
 
 
 pub fn add_dict_functions(scope: &dyn Scope) {
     FlFunction::put_in_scope(
         &*scope,
         "dict",
-        "name",
-        "comment.",
-        vec![Parameter::new_from_spec("value", "Values to add", "EID").unwrap()],
+        "dict",
+        "Create a new dictionary from string value pairs..",
+        vec![Parameter::new_from_spec("triples", "Text value pairs to add", "E").unwrap()],
         true,
-        Box::new(|_scope: &Arc<dyn Scope>, _p: &Vec<Value>| todo!("...")),
-        vec![Sample::new("(+ 1 2)", "3"), Sample::new("(+ 42)", "42")],
+        Box::new(|_scope: &Arc<dyn Scope>, p: &Vec<Value>| {
+            if p.len() % 3 != 0 {
+                return Err(FlError::new(format!(
+                    "dict expects triples of key, type spec and value, but got {} parameters",
+                    p.len()
+                )));
+            }
+            let dict = MapScope::new(None);
+            for triple in p.chunks(3) {
+                let key = triple[0].as_text()?;
+                let spec = triple[1].as_text()?;
+                let types = MapScope::type_from_spec(&*spec)?;
+                dict.define(&key, types, triple[2].clone())?;
+            }
+            Ok(Value::Dict(Arc::new(dict)))
+        }),
+        vec![
+            Sample::new("(dict-get (dict \"a\" \"\" 1) \"a\")", "1"),
+            Sample::new("(dict-get (dict \"a\" \"\" 1) \"b\")", "nil"),
+            ],
+    );
+
+    FlFunction::put_in_scope(
+        &*scope,
+        "dict",
+        "dict-get",
+        "Get the value for a key from a dictionary, nil if the key is not in the dictionary.",
+        vec![
+            Parameter::new_from_spec("dict", "the dictionary to read from", "ME").unwrap(),
+            Parameter::new_from_spec("key", "key to look up", "TE").unwrap(),
+        ],
+        false,
+        Box::new(|_scope: &Arc<dyn Scope>, p: &Vec<Value>| {
+            let key = p[1].as_text()?;
+            Ok(p[0].as_dict()?.get(&key))
+        }),
+        vec![
+            Sample::new("(dict-get (dict \"a\" \"\" 1) \"a\")", "1"),
+            Sample::new("(dict-get (dict \"a\" \"\" 1) \"b\")", "nil"),
+        ],
+    );
+
+    FlFunction::put_in_scope(
+        &*scope,
+        "dict",
+        "dict-def",
+        "Define a key in a dictionary, with a type spec restricting the allowed values. \
+            The key must not be defined in the dictionary yet.",
+        vec![
+            Parameter::new_from_spec("dict", "the dictionary to change", "ME").unwrap(),
+            Parameter::new_from_spec("key", "key to define", "TE").unwrap(),
+            Parameter::new_from_spec(
+                "typespec",
+                "letters of the allowed types, empty for all types",
+                "TE",
+            )
+            .unwrap(),
+            Parameter::new_from_spec("value", "value to assign", "E").unwrap(),
+        ],
+        false,
+        Box::new(|_scope: &Arc<dyn Scope>, p: &Vec<Value>| {
+            let key = p[1].as_text()?;
+            let types = MapScope::type_from_spec(&*p[2].as_text()?)?;
+            p[0].as_dict()?.define(&key, types, p[3].clone())?;
+            Ok(Value::Nil)
+        }),
+        vec![
+            Sample::new(
+                "(list (def d (dict)) (dict-def d \"a\" \"\" 1) (dict-get d \"a\"))",
+                "(nil nil 1)",
+            ),
+            Sample::new(
+                "(list (def d (dict \"a\" \"\" 1)) (dict-def d \"a\" \"\" 2))",
+                "Error: \"a\" is already defined in scope",
+            ),
+        ],
+    );
+
+    FlFunction::put_in_scope(
+        &*scope,
+        "dict",
+        "dict-set",
+        "Replace the value of an existing key in a dictionary, the new value must match \
+            the type spec given in dict-def. Returns the old value.",
+        vec![
+            Parameter::new_from_spec("dict", "the dictionary to change", "ME").unwrap(),
+            Parameter::new_from_spec("key", "key to change", "TE").unwrap(),
+            Parameter::new_from_spec("value", "new value", "E").unwrap(),
+        ],
+        false,
+        Box::new(|_scope: &Arc<dyn Scope>, p: &Vec<Value>| {
+            let key = p[1].as_text()?;
+            p[0].as_dict()?.set_local(&key, p[2].clone())
+        }),
+        vec![Sample::new(
+            "(list (def d (dict \"a\" \"\" 1)) (dict-set d \"a\" 2) (dict-get d \"a\"))",
+            "(nil 1 2)",
+        )],
+    );
+
+    FlFunction::put_in_scope(
+        &*scope,
+        "dict",
+        "dict-keys",
+        "Return a list with all keys of a dictionary, in no particular order.",
+        vec![Parameter::new_from_spec("dict", "the dictionary to read from", "ME").unwrap()],
+        false,
+        Box::new(|_scope: &Arc<dyn Scope>, p: &Vec<Value>| {
+            let keys: Vec<String> = p[0]
+                .as_dict()?
+                .entries()
+                .into_iter()
+                .map(|entry| entry.key)
+                .collect();
+            let keys = keys.into_iter().map(|k| Value::Text(Arc::from(k))).collect();
+            Ok(Value::List(FlList::from_vec_values(keys)))
+        }),
+        vec![
+            Sample::new("(dict-keys (dict \"a\" \"\" 1))", "(\"a\")"),
+            Sample::new("(dict-keys (dict))", "()"),
+        ],
+    );
+
+    FlFunction::put_in_scope(
+        &*scope,
+        "dict",
+        "dict-values",
+        "Return a list with all values of a dictionary, in no particular order.",
+        vec![Parameter::new_from_spec("dict", "the dictionary to read from", "ME").unwrap()],
+        false,
+        Box::new(|_scope: &Arc<dyn Scope>, p: &Vec<Value>| {
+            let values = p[0]
+                .as_dict()?
+                .entries()
+                .into_iter()
+                .map(|entry| entry.value)
+                .collect();
+            Ok(Value::List(FlList::from_vec_values(values)))
+        }),
+        vec![
+            Sample::new("(dict-values (dict \"a\" \"\" 1))", "(1)"),
+            Sample::new("(dict-values (dict))", "()"),
+        ],
+    );
+
+    FlFunction::put_in_scope(
+        &*scope,
+        "dict",
+        "dict-entries",
+        "Return a list with all entries of a dictionary, in no particular order. \
+            Each entry is a list with two elements: key and value.",
+        vec![Parameter::new_from_spec("dict", "the dictionary to read from", "ME").unwrap()],
+        false,
+        Box::new(|_scope: &Arc<dyn Scope>, p: &Vec<Value>| {
+            let entries = p[0]
+                .as_dict()?
+                .entries()
+                .into_iter()
+                .map(|entry| {
+                    Value::List(FlList::from_vec_values(vec![
+                        Value::Text(Arc::from(entry.key)),
+                        entry.value,
+                    ]))
+                })
+                .collect();
+            Ok(Value::List(FlList::from_vec_values(entries)))
+        }),
+        vec![
+            Sample::new("(dict-entries (dict \"a\" \"\" 1))", "((\"a\" 1))"),
+            Sample::new("(dict-entries (dict))", "()"),
+        ],
+    );
+
+    FlFunction::put_in_scope(
+        &*scope,
+        "dict",
+        "dict-size",
+        "Return the number of entries in a dictionary.",
+        vec![Parameter::new_from_spec("dict", "the dictionary to count", "ME").unwrap()],
+        false,
+        Box::new(|_scope: &Arc<dyn Scope>, p: &Vec<Value>| {
+            Ok(Value::Integer(p[0].as_dict()?.number_of_entries() as i64))
+        }),
+        vec![
+            Sample::new("(dict-size (dict \"a\" \"\" 1 \"b\" \"\" 2))", "2"),
+            Sample::new("(dict-size (dict))", "0"),
+        ],
     );
 }

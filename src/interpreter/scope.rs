@@ -55,6 +55,10 @@ pub trait Scope: Send + Sync {
     /// Snapshot of the mappings in this scope only (the chain is not walked),
     /// sorted by key.
     fn entries(&self) -> Vec<ScopeEntry>;
+
+    /// The number of entries in this scope (without parents).
+    /// For a ParameterScope it's the number of parameters plus additional Mappings.
+    fn number_of_entries(&self) -> usize;
 }
 
 struct MapNode {
@@ -68,6 +72,12 @@ struct MapNode {
 pub struct MapScope {
     next: Option<Arc<dyn Scope>>,
     map: RwLock<HashMap<String, RwLock<MapNode>>>,
+}
+
+impl std::fmt::Debug for MapScope {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "MapScope")
+    }
 }
 
 impl MapScope {
@@ -85,7 +95,7 @@ impl MapScope {
     /// * L: List
     /// * S: Symbol
     /// * T: Text
-    /// * M: Map
+    /// * M: Dict
     /// * O: Object
     /// * F: Function
     /// In case of no letter provided (except E), all types are allowed.
@@ -241,6 +251,10 @@ impl Scope for MapScope {
             }})
             .collect();
         entries
+    }
+
+    fn number_of_entries(&self) -> usize {
+        self.map.read().expect("scope lock poisoned").len()
     }
 }
 

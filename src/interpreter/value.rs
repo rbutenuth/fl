@@ -4,6 +4,7 @@ use std::{fmt, sync::Arc};
 
 use crate::FlError;
 use crate::interpreter::lambda::ParameterPlaceholder;
+use crate::interpreter::scope::MapScope;
 use crate::interpreter::{FlFunction, Parameter, Scope, Symbol};
 use crate::list::FlList;
 
@@ -70,7 +71,7 @@ pub enum Value {
     List(FlList),
     Symbol(Symbol),
     Text(Arc<str>),
-    Dict(),    // TODO: implement
+    Dict(Arc<MapScope>),
     Object(), // TODO: implement
     Function(Arc<FlFunction>),
     Lazy(Arc<FlLazy>),
@@ -86,7 +87,7 @@ impl Clone for Value {
             Self::Symbol(s) => Self::Symbol(s.clone()),
             Self::Text(s) => Self::Text(s.clone()),
             Self::List(list) => Self::List(list.clone()),
-            Self::Dict() => Self::Dict(),
+            Self::Dict(d) => Self::Dict(d.clone()),
             Self::Object() => Self::Object(),
             Self::Function(f) => Self::Function(f.clone()),
             Self::Lazy(l) => Self::Lazy(l.clone()),
@@ -237,7 +238,7 @@ impl Value {
             Value::List(_) => false,
             Value::Symbol(_) => false,
             Value::Text(_) => true,
-            Value::Dict() => todo!(),
+            Value::Dict(_) => true,
             Value::Object() => todo!(),
             Value::Function(_) => true,
             Value::Lazy(_) => false,
@@ -253,7 +254,7 @@ impl Value {
             Value::List(_) => Ok(ValueType::List),
             Value::Symbol(..) => Ok(ValueType::Symbol),
             Value::Text(_) => Ok(ValueType::Text),
-            Value::Dict() => Ok(ValueType::Dict),
+            Value::Dict(_) => Ok(ValueType::Dict),
             Value::Object() => Ok(ValueType::Object),
             Value::Function(_) => Ok(ValueType::Function),
             Value::Lazy(l) => l.evaluate()?.as_value_type(),
@@ -296,7 +297,14 @@ impl Value {
         }
     }
 
-    // TODO: as_dict, as_object
+    pub fn as_dict(&self) -> Result<Arc<MapScope>, FlError> {
+        match self {
+            Value::Dict(d) => Ok(d.clone()),
+            _ => Err(FlError::new(format!("Not a dict: {:?}", self))),
+        }
+    }
+
+    // TODO: as_object
 
     pub fn as_function(&self) -> Result<Arc<FlFunction>, FlError> {
         match self {
@@ -329,7 +337,6 @@ impl Value {
         match self {
             Value::List(list) => Self::evaluate_list(scope, list),
             Value::Symbol(s) => Ok(scope.get(s.name())),
-            Value::Dict() => todo!(),
             Value::Object() => todo!(),
             Value::Parameter(p) => p.evaluate(scope),
             Value::Lazy(l) => l.evaluate(),
@@ -400,7 +407,7 @@ impl fmt::Display for Value {
             Value::List(list) => Value::fmt_list(f, list)?,
             Value::Symbol(symbol) => write!(f, "{}", symbol.name())?,
             Value::Text(text) => write!(f, "\"{}\"", text)?,
-            Value::Dict() => todo!(),
+            Value::Dict(_dict) =>  write!(f, "todo: dict")?,
             Value::Object() => todo!(),
             Value::Function(function) => write!(f, "<function {}>", function.get_name())?,
             Value::Lazy(l) => write!(f, "{}", l.original_expression())?,
@@ -465,7 +472,7 @@ mod tests {
             Ok(ValueType::Text),
             Value::Text(Arc::from("t")).as_value_type()
         );
-        assert_eq!(Ok(ValueType::Dict), Value::Dict().as_value_type());
+        assert_eq!(Ok(ValueType::Dict), Value::Dict(Arc::new(MapScope::new(Option::None))).as_value_type());
         assert_eq!(Ok(ValueType::Object), Value::Object().as_value_type());
         let function = FlFunction::new(
             Position::anonymous_start(),
