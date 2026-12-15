@@ -96,7 +96,6 @@ impl MapScope {
     /// * S: Symbol
     /// * T: Text
     /// * D: Dict
-    /// * O: Object
     /// * F: Function
     /// In case of no letter provided (except E), all types are allowed.
     /// Letters are case insensitive. An unknown letter is an error.
@@ -111,7 +110,6 @@ impl MapScope {
                 'S' => ValueType::Symbol,
                 'T' => ValueType::Text,
                 'D' => ValueType::Dict,
-                'O' => ValueType::Object,
                 'F' => ValueType::Function,
                 _ => {
                     return Err(FlError::new(format!(

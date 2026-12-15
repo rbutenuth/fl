@@ -53,7 +53,6 @@ impl Parameter {
     /// * S: Symbol
     /// * T: Text
     /// * D: Dict
-    /// * O: Object
     /// * F: Function
     /// * E: Eager evaluation
     /// In case of no letter provided (except E), all types are allowed.
@@ -74,7 +73,6 @@ impl Parameter {
                 'S' => ValueType::Symbol,
                 'T' => ValueType::Text,
                 'D' => ValueType::Dict,
-                'O' => ValueType::Object,
                 'F' => ValueType::Function,
                 'E' => {
                     eager = true;
@@ -580,14 +578,13 @@ mod tests {
         assert_eq!(ValueTypes::NUMBER, p.types);
         assert!(p.eager);
 
-        let p = Parameter::new_from_spec("p", "", "NLSTDOF").unwrap();
+        let p = Parameter::new_from_spec("p", "", "NLSTDF").unwrap();
         assert_eq!(
             ValueType::Nil
                 | ValueType::List
                 | ValueType::Symbol
                 | ValueType::Text
                 | ValueType::Dict
-                | ValueType::Object
                 | ValueType::Function,
             p.types
         );

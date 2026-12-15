@@ -75,7 +75,6 @@ impl Engine {
             Value::Symbol(_symbol) => Ok(true),
             Value::Text(s) => Ok(s.len() != 0),
             Value::Dict(d) => Ok(d.number_of_entries() != 0),
-            Value::Object() => todo!(),
             Value::Function(_fl_function) => Ok(true),
             Value::Lazy(l) => Self::evaluate_to_boolean(&l.evaluate()?, scope),
             Value::Parameter(p) => Self::evaluate_to_boolean(&p.evaluate(scope)?, scope),

@@ -155,17 +155,6 @@ pub fn add_logic_functions(scope: &dyn Scope) {
 
     add_type_predicate(
         scope,
-        "is-object",
-        "Is the value an object?",
-        |v| matches!(v, Value::Object()),
-        vec![
-            Sample::new("(is-object 42)", "0"),
-            Sample::new("(is-object '(a b))", "0"),
-        ],
-    );
-
-    add_type_predicate(
-        scope,
         "is-dict",
         "Is the value a dictionary?",
         |v| matches!(v, Value::Dict(_)),

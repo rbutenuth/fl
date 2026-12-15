@@ -217,7 +217,7 @@ pub fn add_list_functions(scope: &dyn Scope) {
         FlFunction::put_in_scope(&*scope, 
         "list",
         "is-empty",
-        "Is this list, string or object empty (size 0)? Nil is empty, too",
+        "Is this list, string or dict empty (size 0)? Nil is empty, too",
         vec![
             Parameter::new_from_spec("value", "value to check", "E").unwrap(),
         ],
