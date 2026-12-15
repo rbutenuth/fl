@@ -251,7 +251,7 @@ impl Value {
             Value::Dict(_) => Ok(ValueType::Dict),
             Value::Function(_) => Ok(ValueType::Function),
             Value::Lazy(l) => l.evaluate()?.as_value_type(),
-            Value::Parameter(_p) => todo!(), // no scope available... p.evaluate()?.as_value_type(),
+            Value::Parameter(_p) => Err(FlError::new("Can't determine type of parameter.")),
         }
     }
 
