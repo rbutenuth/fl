@@ -400,7 +400,7 @@ impl fmt::Display for Value {
             Value::Dict(dict) =>  write!(f, "<dict with {} entries>", dict.number_of_entries())?,
             Value::Function(function) => write!(f, "<function {}>", function.get_name())?,
             Value::Lazy(l) => write!(f, "{}", l.original_expression())?,
-            Value::Parameter(_p) => todo!(),
+            Value::Parameter(p) => write!(f, "<parameter {}>", p.symbol.name())?,
         }
         Ok(())
     }
