@@ -219,6 +219,14 @@ impl FlFunction {
         &self.name
     }
 
+    pub fn get_parameter_count(&self) -> usize {
+        self.parameters.len()
+    }
+
+    pub fn is_vararg(&self) -> bool {
+        self.is_vararg
+    }
+
     pub fn get_samples(&self) -> &[Sample] {
         &self.samples
     }

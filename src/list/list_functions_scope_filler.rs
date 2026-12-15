@@ -1,6 +1,6 @@
 use std::sync::Arc;
-use crate::{Value, interpreter::{FlFunction, Scope}, list::FlList};
-use crate::interpreter::function::{Sample, Parameter};
+use crate::{FlError, Value, interpreter::{FlFunction, Scope}, list::FlList};
+use crate::interpreter::function::{Sample, Parameter, evaluate_to_integer};
 use crate::interpreter::Engine;
 
 pub fn add_list_functions(scope: &dyn Scope) {
@@ -256,28 +256,63 @@ pub fn add_list_functions(scope: &dyn Scope) {
         vec![Sample::new("(sub-list '(1 2 3 4 5 6 7 8 9) 2 5)", "(3 4 5)")]);
 
 
-// TODO: sort (with comparator)
+        FlFunction::put_in_scope(&*scope,
+        "list",
+        "sort",
+        "Sort a list. The comparator is a function with two parameters (left, right). \
+              It returns an integer: less than 0 when left < right, 0 when equal, \
+              greater than 0 when left > right. The sort is stable.",
+        vec![
+            Parameter::new_from_spec("comparator", "Function with parameters left and right, returns an integer.", "FE").unwrap(),
+            Parameter::new_from_spec("values", "The list to sort.", "LE").unwrap(),
+        ],
+        false,
+        Box::new(|scope: &Arc<dyn Scope>, p: &Vec<Value>|{
+            let comparator = p[0].as_function()?;
+            if comparator.is_vararg() || comparator.get_parameter_count() != 2 {
+                return Err(FlError::new(format!(
+                    "sort: comparator must be a function with exactly two parameters and not vararg, but {} has {} parameter(s){}",
+                    comparator.get_name(),
+                    comparator.get_parameter_count(),
+                    if comparator.is_vararg() { " and is vararg" } else { "" }
+                )));
+            }
+            let values: Vec<Value> = p[1].as_list()?.into_iter().collect();
+            let sorted = merge_sort(scope, &comparator, values)?;
+            Ok(Value::List(FlList::from_vec_values(sorted)))
+        }),
+        vec![
+            Sample::new("(sort (lambda (l r) (- l r)) '(3 1 2))", "(1 2 3)"),
+            Sample::new("(sort (lambda (l r) (- r l)) '(3 1 2))", "(3 2 1)"),
+            Sample::new("(sort (lambda (l r) (- l r)) '())", "()"),
+            Sample::new("(sort (lambda (x) x) '(1 2))", "Error: sort: comparator must be a function with exactly two parameters and not vararg, but lambda has 1 parameter(s)"),
+        ]);
 
 }
 
-/*
-
-#[cfg(test)]
-mod tests {
-    use std::sync::LazyLock;
-    use super::*;
-
-    static SHARED: LazyLock<ExpensiveThing> = LazyLock::new(|| ExpensiveThing::new());
-
-    #[test]
-    fn test_a() {
-        let x = &*SHARED;   // first test to get here builds it, the others reuse it
-        // ...
+/// Stable merge sort which propagates errors from the comparator (and never panics
+/// on an inconsistent comparator, unlike `slice::sort_by`).
+fn merge_sort(scope: &Arc<dyn Scope>, comparator: &Arc<FlFunction>, mut values: Vec<Value>) -> Result<Vec<Value>, FlError> {
+    if values.len() <= 1 {
+        return Ok(values);
     }
-
-    #[test]
-    fn test_b() {
-        assert!(SHARED.something());
+    let right = values.split_off(values.len() / 2);
+    let left = merge_sort(scope, comparator, values)?;
+    let right = merge_sort(scope, comparator, right)?;
+    let mut result = Vec::with_capacity(left.len() + right.len());
+    let mut l = left.into_iter().peekable();
+    let mut r = right.into_iter().peekable();
+    while let (Some(lv), Some(rv)) = (l.peek(), r.peek()) {
+        let c = comparator.call(scope, vec![lv.clone(), rv.clone()])?;
+        // take from the right only when left > right (keeps the sort stable)
+        if evaluate_to_integer(scope, c)? > 0 {
+            result.push(r.next().unwrap());
+        } else {
+            result.push(l.next().unwrap());
+        }
     }
+    result.extend(l);
+    result.extend(r);
+    Ok(result)
 }
-*/
+
