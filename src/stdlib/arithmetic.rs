@@ -228,4 +228,48 @@ pub fn add_arithmetic_functions(scope: &dyn Scope) {
             Sample::new("(** 0 0)", "Error: 0^0"),
         ],
     );
+
+    FlFunction::put_in_scope(
+        &*scope,
+        "arithmetic",
+        "round",
+        "Round a real to the nearest integer, halves are rounded away from zero.",
+        vec![Parameter::new_from_spec("value", "Real number to round", "ER").unwrap()],
+        false,
+        Box::new(|_scope: &Arc<dyn Scope>, p: &Vec<Value>| {
+            real_to_integer("round", p[0].real()?.round())
+        }),
+        vec![
+            Sample::new("(round 2.4)", "2"),
+            Sample::new("(round 2.5)", "3"),
+            Sample::new("(round -2.5)", "-3"),
+            Sample::new("(round 1e300)", "Error: round: value does not fit into an integer"),
+        ],
+    );
+
+    FlFunction::put_in_scope(
+        &*scope,
+        "arithmetic",
+        "to-integer",
+        "Convert a real to an integer by removing the digits after the decimal point (truncation towards zero).",
+        vec![Parameter::new_from_spec("value", "Real number to convert", "ER").unwrap()],
+        false,
+        Box::new(|_scope: &Arc<dyn Scope>, p: &Vec<Value>| {
+            real_to_integer("to-integer", p[0].real()?.trunc())
+        }),
+        vec![
+            Sample::new("(to-integer 2.9)", "2"),
+            Sample::new("(to-integer -2.9)", "-2"),
+            Sample::new("(to-integer 1e300)", "Error: to-integer: value does not fit into an integer"),
+        ],
+    );
+}
+
+/// Convert an already integral f64 to an integer, error when it does not fit.
+fn real_to_integer(name: &str, integral: f64) -> Result<Value, FlError> {
+    // 2^63 is exactly representable as f64, i64::MAX is not.
+    if integral.is_nan() || integral < -9223372036854775808.0 || integral >= 9223372036854775808.0 {
+        return Err(FlError::new(format!("{}: value does not fit into an integer", name)));
+    }
+    Ok(Value::Integer(integral as i64))
 }
