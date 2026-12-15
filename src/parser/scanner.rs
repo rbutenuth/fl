@@ -11,7 +11,6 @@ struct CharWithPosition {
 }
 
 const NON_SYMBOL_CHARS: &str = "'\"()[] {};";
-const ILLEGAL_CHARS: &str = "[]{}"; // reservered for future use
 
 pub struct Scanner {
     position: Position, // The position of the next character we read.
@@ -305,7 +304,7 @@ impl Scanner {
                 return Err(FlError::new(format!(
                     "Illegal character '{}' in unicode hex sequence",
                     ch
-                ))); // TODO: Position
+                )).with_position(self.position.clone()));
             }
         }) as u32)
     }
@@ -328,12 +327,9 @@ impl Iterator for Scanner {
                 '-' if self.next_char_is_digit() => { self.number() },
                 ch if !NON_SYMBOL_CHARS.contains(ch) => self.symbol(),
                 '"' => self.text(),
-                ch if ILLEGAL_CHARS.contains(ch) => {
+                ch=> {
                     self.move_one_char(); Token::new_error(format!("illegal character: {}", ch).as_str(), position)
-                }
-                _ => {
-                    todo!()
-                }
+                },
             })
         }
     }
