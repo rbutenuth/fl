@@ -12,7 +12,7 @@ use std::sync::Arc;
 pub fn add_control_structures_functions(scope: &dyn Scope) {
     FlFunction::put_in_scope(
         &*scope,
-        "control_structures",
+        "control-structures",
         "if",
         "Evaluate the first parameter, on true evaluate second parameter and \
          return the result, otherwise nil.",
@@ -39,7 +39,7 @@ pub fn add_control_structures_functions(scope: &dyn Scope) {
 
     FlFunction::put_in_scope(
         &*scope,
-        "control_structures",
+        "control-structures",
         "if-else",
         "Evaluate the first parameter, on true evaluate second parameter and return the \
          result, otherwise evaluate third parameter and return the result.",
@@ -72,7 +72,7 @@ pub fn add_control_structures_functions(scope: &dyn Scope) {
 
     FlFunction::put_in_scope(
         &*scope,
-        "control_structures",
+        "control-structures",
         "cond",
         "Handle condition expression pairs. When the first condition is true, \
          the first expression is executed and the evaluation result is returned. When \
@@ -113,7 +113,7 @@ pub fn add_control_structures_functions(scope: &dyn Scope) {
 
     FlFunction::put_in_scope(
         &*scope,
-        "control_structures",
+        "control-structures",
         "sequential",
         "Evaluate the parameters, return value of last parameter.",
         vec![Parameter::new_from_spec("element", "Expression to evaluate", "").unwrap()],
@@ -135,7 +135,7 @@ pub fn add_control_structures_functions(scope: &dyn Scope) {
 
     FlFunction::put_in_scope(
         &*scope,
-        "control_structures",
+        "control-structures",
         "scope",
         "Evaluate the expressions within a new scope, return value of last expression.",
         vec![Parameter::new_from_spec("expression", "Expression to evaluate", "").unwrap()],
@@ -158,7 +158,7 @@ pub fn add_control_structures_functions(scope: &dyn Scope) {
 
     FlFunction::put_in_scope(
         &*scope,
-        "control_structures",
+        "control-structures",
         "pipeline",
         "Evaluate the expressions within a new scope, return value of last expression. \
          The evaluation result of each expression is bound to the symbol given as \
@@ -191,7 +191,7 @@ pub fn add_control_structures_functions(scope: &dyn Scope) {
 
     FlFunction::put_in_scope(
         &*scope,
-        "control_structures",
+        "control-structures",
         "throw",
         "Throw an error with the given message.",
         vec![Parameter::new_from_spec("message", "Message of the error", "ET").unwrap()],
@@ -207,7 +207,7 @@ pub fn add_control_structures_functions(scope: &dyn Scope) {
 
     FlFunction::put_in_scope(
         &*scope,
-        "control_structures",
+        "control-structures",
         "throw-with-id",
         "Throw an error with the given message and id.",
         vec![
@@ -229,7 +229,7 @@ pub fn add_control_structures_functions(scope: &dyn Scope) {
 
     FlFunction::put_in_scope(
         &*scope,
-        "control_structures",
+        "control-structures",
         "try-catch",
         "Evaluate the given expression and return the result. In case of an error, call \
          catch-function and return its result. The function is called with three parameters: \
