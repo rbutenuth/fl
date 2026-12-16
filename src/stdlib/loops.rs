@@ -82,4 +82,89 @@ pub fn add_loop_functions(scope: &dyn Scope) {
             Sample::new("(for-each (lambda (e i) (/ e 0)) '(1))", "Error: division by 0"),
         ],
     );
+
+    for (name, inclusive) in [("from-to", false), ("from-to-inclusive", true)] {
+        FlFunction::put_in_scope(
+            scope,
+            "loops",
+            name,
+            if inclusive {
+                "Apply a lambda to all integers from start (inclusive) to end (inclusive). \
+                 End may be smaller than start, in this case the sequence is decreasing. \
+                 The lambda must accept one parameter, the current number. \
+                 Result is the result of the last lambda evaluation (nil when never called)."
+            } else {
+                "Apply a lambda to all integers from start (inclusive) to end (exclusive). \
+                 End may be smaller than start, in this case the sequence is decreasing. \
+                 The lambda must accept one parameter, the current number. \
+                 Result is the result of the last lambda evaluation (nil when never called)."
+            },
+            vec![
+                Parameter::new_from_spec("lambda", "Function with one parameter", "FE").unwrap(),
+                Parameter::new_from_spec("start", "First number (inclusive)", "IE").unwrap(),
+                Parameter::new_from_spec("end", "Last number", "IE").unwrap(),
+            ],
+            false,
+            Box::new(move |scope: &Arc<dyn Scope>, p: &Vec<Value>| {
+                let function = p[0].as_function()?;
+                let start = p[1].as_integer()?;
+                let end = p[2].as_integer()?;
+                let mut result = Value::Nil;
+                if start == end && !inclusive {
+                    return Ok(result);
+                }
+                let delta: i64 = if end >= start { 1 } else { -1 };
+                let mut current = start;
+                loop {
+                    if !inclusive && current == end {
+                        break;
+                    }
+                    result = function.call(scope, vec![Value::Integer(current)])?;
+                    if inclusive && current == end {
+                        break;
+                    }
+                    // Can only overflow when end is i64::MIN/MAX and not reached (exclusive).
+                    match current.checked_add(delta) {
+                        Some(next) => current = next,
+                        None => break,
+                    }
+                }
+                Ok(result)
+            }),
+            if inclusive {
+                vec![
+                    Sample::new("(from-to-inclusive (lambda (i) i) 1 3)", "3"),
+                    Sample::new("(from-to-inclusive (lambda (i) i) 3 1)", "1"),
+                    Sample::new("(from-to-inclusive (lambda (i) i) 2 2)", "2"),
+                    Sample::new(
+                        "(sequential (def s 0) (from-to-inclusive (lambda (i) (set s (+ s i))) 1 4) s)",
+                        "10",
+                    ),
+                    Sample::new("(from-to-inclusive (lambda (i) (/ 1 0)) 1 2)", "Error: division by 0"),
+                ]
+            } else {
+                vec![
+                    Sample::new("(from-to (lambda (i) i) 1 3)", "2"),
+                    Sample::new("(from-to (lambda (i) i) 3 1)", "2"),
+                    Sample::new("(from-to (lambda (i) i) 2 2)", "nil"),
+                    Sample::new(
+                        "(sequential (def s 0) (from-to (lambda (i) (set s (+ s i))) 1 4) s)",
+                        "6",
+                    ),
+                    Sample::new("(from-to (lambda (i) (/ 1 0)) 1 2)", "Error: division by 0"),
+                ]
+            },
+        );
+    }
 }
+
+/*
+from-to-inclusive
+Apply a lambda to all numbers from start (inclusive) to end (inclusive). start and end must be numbers. end may be smaller then start, in this case to sequence of numbers is decreasing. The lambda must accept one parameter, the current number. Result is the result of the last lambda evaluation.
+
+(from-to-inclusive lambda start end)
+from-to
+Apply a lambda to all numbers from start (inclusive) to end (exclusive). start and end must be numbers. end may be smaller then start, in this case to sequence of numbers is decreasing. The lambda must accept one parameter, the current number. Result is the result of the last lambda evaluation.
+
+(from-to lambda start end)
+*/
