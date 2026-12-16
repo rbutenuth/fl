@@ -42,6 +42,24 @@ impl FlLazy {
         }
     }
 
+    /// Wrap an already evaluated value, so it is not evaluated again. Lazy values and
+    /// values evaluating to themselves are returned unchanged.
+    pub fn new_evaluated(value: Value, types: ValueTypes, name: String, scope: Arc<dyn Scope>) -> Value {
+        match value {
+            Value::Lazy(_) => value,
+            v if v.evaluates_to_self() => v,
+            v => Value::Lazy(Arc::new(FlLazy {
+                content: Mutex::new(LazyContent {
+                    scope,
+                    lazy: v.clone(),
+                    types,
+                    name,
+                    evaluated: Some(Ok(v)),
+                }),
+            })),
+        }
+    }
+
     pub fn evaluate(&self) -> Result<Value, FlError> {
         let mut content = self.content.lock().expect("mutex is poisoned");
         match &content.evaluated {
@@ -415,6 +433,27 @@ mod tests {
 
     fn symbol(name: &str) -> Value {
         Value::Symbol(Symbol::new(name, None, None))
+    }
+
+    #[test]
+    fn new_evaluated_of_simple_value_is_unchanged() {
+        let scope: Arc<dyn Scope> = Arc::new(MapScope::new(None));
+        let result = FlLazy::new_evaluated(Value::Integer(42), ValueTypes::ALL, "x".into(), scope);
+        assert!(matches!(result, Value::Integer(42)));
+    }
+
+    #[test]
+    fn new_evaluated_of_list_is_not_evaluated_again() {
+        let scope: Arc<dyn Scope> = Arc::new(MapScope::new(None));
+        // An empty list can not be evaluated, so this would fail if it were evaluated.
+        let result = FlLazy::new_evaluated(
+            Value::List(FlList::empty()),
+            ValueTypes::ALL,
+            "x".into(),
+            scope.clone(),
+        );
+        assert!(matches!(result, Value::Lazy(_)));
+        assert!(matches!(result.evaluate(&scope), Ok(Value::List(_))));
     }
 
     #[test]

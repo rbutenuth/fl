@@ -4,8 +4,8 @@ use crate::{
     interpreter::{Engine, FlFunction, Scope},
 };
 use crate::interpreter::scope::MapScope;
+use crate::interpreter::value::FlLazy;
 use crate::{FlError, ValueTypes};
-use crate::interpreter::Symbol;
 use crate::list::FlList;
 use std::sync::Arc;
 
@@ -256,11 +256,12 @@ pub fn add_control_structures_functions(scope: &dyn Scope) {
                         vec![
                             Value::Text(Arc::from(error.message())),
                             Value::Integer(error.id()),
-                            // Lambda arguments are evaluated lazily, so quote the list.
-                            Value::List(FlList::from_vec_values(vec![
-                                Value::Symbol(Symbol::new("quote", None, None)),
+                            FlLazy::new_evaluated(
                                 Value::List(FlList::empty()),
-                            ])),
+                                ValueTypes::ALL,
+                                "stack-trace".to_string(),
+                                Arc::clone(scope),
+                            ),
                         ],
                     )
                 }
