@@ -10,8 +10,8 @@ pub fn add_dict_functions(scope: &dyn Scope) {
         &*scope,
         "dict",
         "dict",
-        "Create a new dictionary from string value pairs..",
-        vec![Parameter::new_from_spec("triples", "Text value pairs to add", "E").unwrap()],
+        "Create a new dictionary.",
+        vec![Parameter::new_from_spec("triples", "Text, type, value triples to add", "E").unwrap()],
         true,
         Box::new(|_scope: &Arc<dyn Scope>, p: &Vec<Value>| {
             if p.len() % 3 != 0 {
@@ -33,6 +33,46 @@ pub fn add_dict_functions(scope: &dyn Scope) {
             Sample::new("(dict-get (dict \"a\" \"\" 1) \"a\")", "1"),
             Sample::new("(dict-get (dict \"a\" \"\" 1) \"b\")", "nil"),
             ],
+    );
+
+    FlFunction::put_in_scope(
+        &*scope,
+        "dict",
+        "nested-dict",
+        "Create a new dictionary with a parent dictionary. Lookups of keys not found in \
+            the new dictionary continue in the parent.",
+        vec![
+            Parameter::new_from_spec("parent", "the parent dictionary", "DE").unwrap(),
+            Parameter::new_from_spec("triples", "Text, type, value triples to add", "E").unwrap(),
+        ],
+        true,
+        Box::new(|_scope: &Arc<dyn Scope>, p: &Vec<Value>| {
+            if (p.len() - 1) % 3 != 0 {
+                return Err(FlError::new(format!(
+                    "nested-dict expects a parent and triples of key, type spec and value, but got {} parameters",
+                    p.len()
+                )));
+            }
+            let parent: Arc<dyn Scope> = p[0].as_dict()?;
+            let dict = MapScope::new(Some(parent));
+            for triple in p[1..].chunks(3) {
+                let key = triple[0].as_text()?;
+                let spec = triple[1].as_text()?;
+                let types = MapScope::type_from_spec(&*spec)?;
+                dict.define(&key, types, triple[2].clone())?;
+            }
+            Ok(Value::Dict(Arc::new(dict)))
+        }),
+        vec![
+            Sample::new(
+                "(dict-get (nested-dict (dict \"a\" \"\" 1) \"b\" \"\" 2) \"a\")",
+                "1",
+            ),
+            Sample::new(
+                "(dict-get (nested-dict (dict \"a\" \"\" 1) \"b\" \"\" 2) \"b\")",
+                "2",
+            ),
+        ],
     );
 
     FlFunction::put_in_scope(
@@ -105,7 +145,7 @@ pub fn add_dict_functions(scope: &dyn Scope) {
         false,
         Box::new(|_scope: &Arc<dyn Scope>, p: &Vec<Value>| {
             let key = p[1].as_text()?;
-            p[0].as_dict()?.set_local(&key, p[2].clone())
+            p[0].as_dict()?.set(&key, p[2].clone())
         }),
         vec![Sample::new(
             "(list (def d (dict \"a\" \"\" 1)) (dict-set d \"a\" 2) (dict-get d \"a\"))",
