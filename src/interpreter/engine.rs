@@ -44,6 +44,7 @@ impl Engine {
         assignment::add_assignment_functions(global.as_ref());
         dict::add_dict_functions(global.as_ref());
         loops::add_loop_functions(global.as_ref());
+        loops::add_list_loop_functions(global.as_ref());
 
         Engine { scope: global }
     }

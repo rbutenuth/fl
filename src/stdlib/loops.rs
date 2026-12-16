@@ -1,7 +1,9 @@
 use crate::interpreter::function::{Parameter, Sample};
 use crate::interpreter::{Engine, FlFunction, Scope};
 use crate::interpreter::value::FlLazy;
+use crate::interpreter::scope::MapScope;
 use crate::list::FlList;
+use std::collections::HashMap;
 use crate::{FlError, Value, ValueTypes};
 use std::sync::Arc;
 
@@ -200,6 +202,12 @@ pub fn add_loop_functions(scope: &dyn Scope) {
         ],
     );
 
+}
+
+pub fn add_list_loop_functions(scope: &dyn Scope) {
+    let lambda_param = |description: &str| Parameter::new_from_spec("lambda", description, "FE").unwrap();
+    let list_param = |description: &str| Parameter::new_from_spec("values", description, "LE").unwrap();
+
     FlFunction::put_in_scope(
         scope,
         "loops",
@@ -243,8 +251,305 @@ pub fn add_loop_functions(scope: &dyn Scope) {
             Sample::new("(for-each (lambda (e i) (/ e 0)) '(1))", "Error: division by 0"),
         ],
     );
+    
+    FlFunction::put_in_scope(
+        scope,
+        "loops",
+        "map",
+        "Apply a lambda to all list elements and return a list with the results. \
+         The lambda receives two parameters: List element, index (starting from 0).",
+        vec![lambda_param("Function with parameters element and index"), list_param("The list to map")],
+        false,
+        Box::new(|scope: &Arc<dyn Scope>, p: &Vec<Value>| {
+            let function = p[0].as_function()?;
+            let mut results = Vec::new();
+            for (index, element) in p[1].as_list()?.into_iter().enumerate() {
+                results.push(function.call(scope, vec![evaluated(scope, element, "element"), Value::Integer(index as i64)])?);
+            }
+            Ok(Value::List(FlList::from_vec_values(results)))
+        }),
+        vec![
+            Sample::new("(map (lambda (e i) (* e 2)) '(1 2 3))", "(2 4 6)"),
+            Sample::new("(map (lambda (e i) i) '(7 8 9))", "(0 1 2)"),
+            Sample::new("(map (lambda (e i) e) '())", "()"),
+            Sample::new("(map (lambda (e i) e) '((1 2) (3)))", "((1 2) (3))"),
+            Sample::new("(map (lambda (e i) (/ e 0)) '(1))", "Error: division by 0"),
+        ],
+    );
 
+    FlFunction::put_in_scope(
+        scope,
+        "loops",
+        "flat-map",
+        "Apply a lambda to all list elements, the result of the lambda must be a list. \
+         Return a list with the elements of all returned lists. \
+         The lambda receives two parameters: List element, index (starting from 0).",
+        vec![lambda_param("Function with parameters element and index"), list_param("The list to map")],
+        false,
+        Box::new(|scope: &Arc<dyn Scope>, p: &Vec<Value>| {
+            let function = p[0].as_function()?;
+            let mut results = Vec::new();
+            for (index, element) in p[1].as_list()?.into_iter().enumerate() {
+                let result = function.call(scope, vec![evaluated(scope, element, "element"), Value::Integer(index as i64)])?;
+                results.extend(result.as_list()?.into_iter());
+            }
+            Ok(Value::List(FlList::from_vec_values(results)))
+        }),
+        vec![
+            Sample::new("(flat-map (lambda (e i) (list e e)) '(1 2))", "(1 1 2 2)"),
+            Sample::new("(flat-map (lambda (e i) '()) '(1 2))", "()"),
+            Sample::new("(flat-map (lambda (e i) e) '(1))", "Error: Not a list: Integer(1)"),
+        ],
+    );
+
+    FlFunction::put_in_scope(
+        scope,
+        "loops",
+        "filter",
+        "Return a list containing all elements for which the lambda returned true. \
+         The lambda receives two parameters: List element, index (starting from 0).",
+        vec![lambda_param("Function with parameters element and index"), list_param("The list to filter")],
+        false,
+        Box::new(|scope: &Arc<dyn Scope>, p: &Vec<Value>| {
+            let function = p[0].as_function()?;
+            let mut results = Vec::new();
+            for (index, element) in p[1].as_list()?.into_iter().enumerate() {
+                let keep = function.call(
+                    scope,
+                    vec![evaluated(scope, element.clone(), "element"), Value::Integer(index as i64)],
+                )?;
+                if Engine::evaluate_to_boolean(&keep, scope)? {
+                    results.push(element);
+                }
+            }
+            Ok(Value::List(FlList::from_vec_values(results)))
+        }),
+        vec![
+            Sample::new("(filter (lambda (e i) (gt e 1)) '(1 2 3))", "(2 3)"),
+            Sample::new("(filter (lambda (e i) (eq i 0)) '(5 6 7))", "(5)"),
+            Sample::new("(filter (lambda (e i) 1) '())", "()"),
+        ],
+    );
+
+    FlFunction::put_in_scope(
+        scope,
+        "loops",
+        "reduce",
+        "Reduce a list to one value. The lambda must accept three parameters: accumulator, \
+         value and index (starting at 0). It must return the new accumulator.",
+        vec![
+            lambda_param("Function with parameters accumulator, value and index"),
+            Parameter::new_from_spec("accumulator", "Initial value of the accumulator", "E").unwrap(),
+            list_param("The list to reduce"),
+        ],
+        false,
+        Box::new(|scope: &Arc<dyn Scope>, p: &Vec<Value>| {
+            let function = p[0].as_function()?;
+            let mut accumulator = p[1].clone();
+            for (index, element) in p[2].as_list()?.into_iter().enumerate() {
+                accumulator = function.call(
+                    scope,
+                    vec![
+                        evaluated(scope, accumulator, "accumulator"),
+                        evaluated(scope, element, "value"),
+                        Value::Integer(index as i64),
+                    ],
+                )?;
+            }
+            Ok(accumulator)
+        }),
+        vec![
+            Sample::new("(reduce (lambda (acc value index) (+ acc value)) 0 '(1 2 3 4 5 6))", "21"),
+            Sample::new("(reduce (lambda (acc value index) (+ acc index)) 0 '(7 7 7))", "3"),
+            Sample::new("(reduce (lambda (acc value index) (add-front value acc)) '() '(1 2 3))", "(3 2 1)"),
+            Sample::new("(reduce (lambda (acc value index) 1) 42 '())", "42"),
+        ],
+    );
+
+    FlFunction::put_in_scope(
+        scope,
+        "loops",
+        "combine",
+        "Take two lists as input, call a lambda with three parameters (element from first list, \
+         element from second list, index) and return a list with the results. \
+         Stops when the shorter list ends.",
+        vec![
+            lambda_param("Function with parameters first, second and index"),
+            Parameter::new_from_spec("list-1", "The first list", "LE").unwrap(),
+            Parameter::new_from_spec("list-2", "The second list", "LE").unwrap(),
+        ],
+        false,
+        Box::new(|scope: &Arc<dyn Scope>, p: &Vec<Value>| {
+            let function = p[0].as_function()?;
+            let mut results = Vec::new();
+            for (index, (first, second)) in p[1].as_list()?.into_iter().zip(p[2].as_list()?.into_iter()).enumerate() {
+                results.push(function.call(
+                    scope,
+                    vec![
+                        evaluated(scope, first, "first"),
+                        evaluated(scope, second, "second"),
+                        Value::Integer(index as i64),
+                    ],
+                )?);
+            }
+            Ok(Value::List(FlList::from_vec_values(results)))
+        }),
+        vec![
+            Sample::new("(combine (lambda (a b i) (+ a b)) '(1 2 3) '(10 20 30))", "(11 22 33)"),
+            Sample::new("(combine (lambda (a b i) (+ a b)) '(1 2 3) '(10))", "(11)"),
+            Sample::new("(combine (lambda (a b i) i) '() '(1))", "()"),
+        ],
+    );
+
+    FlFunction::put_in_scope(
+        scope,
+        "loops",
+        "split-by",
+        "Split a list into a list of several lists. Each time the lambda returns true, a new \
+         list is started. The lambda is called with two arguments: A list element and a counter \
+         (starting at 0). The result of the lambda for the first list element is ignored.",
+        vec![lambda_param("Function with parameters element and index"), list_param("The list to split")],
+        false,
+        Box::new(|scope: &Arc<dyn Scope>, p: &Vec<Value>| {
+            let function = p[0].as_function()?;
+            let mut lists: Vec<Vec<Value>> = Vec::new();
+            for (index, element) in p[1].as_list()?.into_iter().enumerate() {
+                let split = function.call(
+                    scope,
+                    vec![evaluated(scope, element.clone(), "element"), Value::Integer(index as i64)],
+                )?;
+                if index == 0 || Engine::evaluate_to_boolean(&split, scope)? {
+                    lists.push(Vec::new());
+                }
+                lists.last_mut().expect("a list was started").push(element);
+            }
+            Ok(Value::List(FlList::from_vec_values(
+                lists.into_iter().map(|l| Value::List(FlList::from_vec_values(l))).collect(),
+            )))
+        }),
+        vec![
+            Sample::new("(split-by (lambda (e i) (eq e 0)) '(1 2 0 3 0 4 5))", "((1 2) (0 3) (0 4 5))"),
+            Sample::new("(split-by (lambda (e i) 1) '(1 2 3))", "((1) (2) (3))"),
+            Sample::new("(split-by (lambda (e i) 0) '(1 2 3))", "((1 2 3))"),
+            Sample::new("(split-by (lambda (e i) 1) '())", "()"),
+        ],
+    );
+
+    FlFunction::put_in_scope(
+        scope,
+        "loops",
+        "group-by",
+        "Convert a list into a dictionary of lists. The key is the result of the lambda, \
+         converted to text. The lambda is called with two arguments: A list element and a counter \
+         (starting at 0). When the result of the lambda is nil, the element is ignored.",
+        vec![lambda_param("Function with parameters element and index"), list_param("The list to group")],
+        false,
+        Box::new(|scope: &Arc<dyn Scope>, p: &Vec<Value>| {
+            let function = p[0].as_function()?;
+            let mut keys: Vec<String> = Vec::new();
+            let mut groups: HashMap<String, Vec<Value>> = HashMap::new();
+            for (index, element) in p[1].as_list()?.into_iter().enumerate() {
+                let key = function.call(
+                    scope,
+                    vec![evaluated(scope, element.clone(), "element"), Value::Integer(index as i64)],
+                )?;
+                if let Value::Nil = key {
+                    continue;
+                }
+                let key = match key {
+                    Value::Text(text) => text.to_string(),
+                    other => other.to_string(),
+                };
+                if !groups.contains_key(&key) {
+                    keys.push(key.clone());
+                }
+                groups.entry(key).or_default().push(element);
+            }
+            let dict = MapScope::new(None);
+            for key in keys {
+                let values = groups.remove(&key).expect("key was collected");
+                dict.define(&key, ValueTypes::ALL, Value::List(FlList::from_vec_values(values)))?;
+            }
+            Ok(Value::Dict(Arc::new(dict)))
+        }),
+        vec![
+            Sample::new(
+                "(dict-get (group-by (lambda (e i) (if-else (gt e 2) \"big\" \"small\")) '(1 2 3 4)) \"big\")",
+                "(3 4)",
+            ),
+            Sample::new("(dict-get (group-by (lambda (e i) e) '(1 1 2)) \"1\")", "(1 1)"),
+            Sample::new("(dict-get (group-by (lambda (e i) nil) '(1 1 2)) \"1\")", "nil"),
+        ],
+    );
+
+    FlFunction::put_in_scope(
+        scope,
+        "loops",
+        "map-to-dict",
+        "Apply lambdas to all list elements and return a dictionary. The key-lambda receives a \
+         list element and the index (starting from 0) and must return the key as text. When the \
+         key is nil, nothing is put into the dictionary. The value-lambda receives three \
+         parameters: the previous value for the key (nil if there is none), the list element and \
+         the index. Mappings are added like a put: they overwrite each other, and a nil value \
+         removes the mapping.",
+        vec![
+            Parameter::new_from_spec("key-lambda", "Function with parameters element and index", "FE").unwrap(),
+            Parameter::new_from_spec("value-lambda", "Function with parameters previous, element and index", "FE")
+                .unwrap(),
+            list_param("The list to map"),
+        ],
+        false,
+        Box::new(|scope: &Arc<dyn Scope>, p: &Vec<Value>| {
+            let key_function = p[0].as_function()?;
+            let value_function = p[1].as_function()?;
+            let dict = MapScope::new(None);
+            for (index, element) in p[2].as_list()?.into_iter().enumerate() {
+                let index = Value::Integer(index as i64);
+                let key = key_function.call(
+                    scope,
+                    vec![evaluated(scope, element.clone(), "element"), index.clone()],
+                )?;
+                if let Value::Nil = key {
+                    continue;
+                }
+                let key = key.as_text()?;
+                let value = value_function.call(
+                    scope,
+                    vec![
+                        evaluated(scope, dict.get(&key), "previous"),
+                        evaluated(scope, element, "element"),
+                        index,
+                    ],
+                )?;
+                if let Value::Nil = value {
+                    let _ = dict.undefine(&key);
+                } else if dict.set_local(&key, value.clone()).is_err() {
+                    dict.define(&key, ValueTypes::ALL, value)?;
+                }
+            }
+            Ok(Value::Dict(Arc::new(dict)))
+        }),
+        vec![
+            Sample::new(
+                "(dict-get (map-to-dict (lambda (e i) e) (lambda (prev e i) (add-front i (list e))) '(\"a\" \"b\")) \"b\")",
+                "(1 \"b\")",
+            ),
+            Sample::new(
+                "(dict-get (map-to-dict (lambda (e i) \"k\") (lambda (prev e i) (if-else prev (+ prev e) e)) '(1 2 3)) \"k\")",
+                "6",
+            ),
+            Sample::new(
+                "(dict-get (map-to-dict (lambda (e i) nil) (lambda (prev e i) e) '(1)) \"k\")",
+                "nil",
+            ),
+            Sample::new(
+                "(dict-get (map-to-dict (lambda (e i) \"k\") (lambda (prev e i) (if-else (eq i 1) nil e)) '(1 2)) \"k\")",
+                "nil",
+            ),
+        ],
+    );
 }
 
-/*
-*/
+fn evaluated(scope: &Arc<dyn Scope>, value: Value, name: &str) -> Value {
+    FlLazy::new_evaluated(value, ValueTypes::ALL, name.to_string(), Arc::clone(scope))
+}
