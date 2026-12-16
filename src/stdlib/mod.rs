@@ -5,3 +5,4 @@ pub mod comparison;
 pub mod logic;
 pub mod assignment;
 pub mod dict;
+pub mod loops;
