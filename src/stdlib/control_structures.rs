@@ -274,8 +274,4 @@ pub fn add_control_structures_functions(scope: &dyn Scope) {
             Sample::new("(try-catch (throw \"oops\") (lambda (m i s) (size s)))", "0"),
         ],
     );
-
-    // TODO: try-with
-    
-    // TODO: synchronized
 }
