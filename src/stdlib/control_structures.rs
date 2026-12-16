@@ -5,6 +5,8 @@ use crate::{
 };
 use crate::interpreter::scope::MapScope;
 use crate::{FlError, ValueTypes};
+use crate::interpreter::Symbol;
+use crate::list::FlList;
 use std::sync::Arc;
 
 pub fn add_control_structures_functions(scope: &dyn Scope) {
@@ -225,7 +227,54 @@ pub fn add_control_structures_functions(scope: &dyn Scope) {
         ],
     );
 
-    // TODO: try-catch
+    FlFunction::put_in_scope(
+        &*scope,
+        "control_structures",
+        "try-catch",
+        "Evaluate the given expression and return the result. In case of an error, call \
+         catch-function and return its result. The function is called with three parameters: \
+         the error message, an id (defaults to 0) and a list with the stack trace (currently \
+         always empty). When the catch-function is nil, the error is thrown again.",
+        vec![
+            Parameter::new_from_spec("expression", "Expression to evaluate", "").unwrap(),
+            Parameter::new_from_spec(
+                "catch-function",
+                "Function with three parameters (message, id, stack-trace), or nil",
+                "FNE",
+            )
+            .unwrap(),
+        ],
+        false,
+        Box::new(|scope: &Arc<dyn Scope>, p: &Vec<Value>| match p[0].evaluate(scope) {
+            Ok(value) => Ok(value),
+            Err(error) => match &p[1] {
+                Value::Nil => Err(error),
+                handler => {
+                    let handler = handler.as_function()?;
+                    handler.call(
+                        scope,
+                        vec![
+                            Value::Text(Arc::from(error.message())),
+                            Value::Integer(error.id()),
+                            // Lambda arguments are evaluated lazily, so quote the list.
+                            Value::List(FlList::from_vec_values(vec![
+                                Value::Symbol(Symbol::new("quote", None, None)),
+                                Value::List(FlList::empty()),
+                            ])),
+                        ],
+                    )
+                }
+            },
+        }),
+        vec![
+            Sample::new("(try-catch 1 nil)", "1"),
+            Sample::new("(try-catch (/ 1 0) nil)", "Error: division by 0"),
+            Sample::new("(try-catch (/ 1 0) (lambda (m i s) m))", "\"division by 0\""),
+            Sample::new("(try-catch (throw-with-id \"oops\" 42) (lambda (m i s) i))", "42"),
+            Sample::new("(try-catch (throw \"oops\") (lambda (m i s) (size s)))", "0"),
+        ],
+    );
+
     // TODO: try-with
     
     // TODO: synchronized
