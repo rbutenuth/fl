@@ -14,7 +14,7 @@ fn print_stacktrace(error: &FlError) {
     }
     entries.reverse();
     for entry in entries {
-        println!("{}", entry);
+        println!("  {}", entry);
     }
 }
 
