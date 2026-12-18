@@ -78,22 +78,10 @@ impl Scanner {
                     position: self.position.clone(),
                     value: ch,
                 });
-                self.position = match ch {
-                    '\n' => Position {
-                        name: self.position.name.clone(),
-                        line: self.position.line + 1,
-                        column: 1,
-                    },
-                    '\r' => Position {
-                        name: self.position.name.clone(),
-                        line: self.position.line,
-                        column: 1,
-                    },
-                    _ => Position {
-                        name: self.position.name.clone(),
-                        line: self.position.line,
-                        column: self.position.column + 1,
-                    },
+                match ch {
+                    '\n' => self.position.start_of_next_line(),
+                    '\r' => self.position.start_of_line(),
+                    _ => self.position.next_column(),
                 };
                 result
             }

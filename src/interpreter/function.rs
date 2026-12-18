@@ -141,8 +141,8 @@ impl Sample {
         Sample {
             position: Position::new(
                 Arc::new(String::from(caller.file())),
-                caller.line(),
-                caller.column(),
+                caller.line() as usize,
+                caller.column() as usize,
             ),
             expression: expression.into(),
             yields: yields.into(),
@@ -245,8 +245,8 @@ impl FlFunction {
         let caller = std::panic::Location::caller();
         let position = Position::new(
             Arc::new(String::from(caller.file())),
-            caller.line(),
-            caller.column(),
+            caller.line() as usize,
+            caller.column() as usize,
         );
         let name = name.into();
         let f = Self::new(

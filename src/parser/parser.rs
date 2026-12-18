@@ -55,7 +55,7 @@ impl Parser {
     pub fn parser_from_string_with_source(name: impl Into<String>, content: impl Into<String>) -> Parser {
         let chars: Vec<char> = content.into().chars().collect();
         Parser::from_scanner(Scanner::from_named_source(
-            Position { source: Arc::new(name.into()), line: 1, column: 1 },
+            Position::new(Arc::new(name.into()), 1, 1),
             Box::new(chars.into_iter()),
         ))
     }
@@ -185,7 +185,7 @@ mod tests {
         let mut p = Parser::parser_from_string("  )");
         let err = p.next().unwrap().unwrap_err();
         let pos = err.position();
-        assert_eq!((1, 3), (pos.line, pos.column));
+        assert_eq!((1, 3), (pos.get_line(), pos.get_column()));
     }
 
     #[test]
@@ -194,7 +194,7 @@ mod tests {
         assert!(p.next().unwrap().is_ok());
         let err = p.next().unwrap().unwrap_err();
         let pos = err.position();
-        assert_eq!((2, 3), (pos.line, pos.column));
+        assert_eq!((2, 3), (pos.get_line(), pos.get_column()));
     }
 
     #[test]
@@ -217,15 +217,3 @@ mod tests {
         }
     }
 }
-
-/*
-    @Test
-    public void quote() throws Exception {
-        Parser p = parser("quote", "'('symbol 42 3.1415 \"a string\")");
-        assertTrue(p.hasNext());
-        FplList l = (FplList) p.next();
-        assertEquals(2, l.size());
-        assertEquals("(quote ((quote symbol) 42 3.1415 \"a string\"))", l.toString());
-    }
-
-*/
