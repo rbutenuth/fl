@@ -61,6 +61,10 @@ impl Position {
         self.source.clone()
     }
 
+    pub fn function(&self) -> Arc<String> {
+        self.function.clone()
+    }
+
     pub fn line(&self) -> usize {
         self.line
     }
