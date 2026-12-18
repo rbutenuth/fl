@@ -5,7 +5,7 @@ use crate::interpreter::lambda;
 use crate::interpreter::scope::MapScope;
 use crate::interpreter::{FlFunction, Parameter, Scope};
 use crate::list::list_functions_scope_filler;
-use crate::stdlib::{assignment, comparison, dict, loops};
+use crate::stdlib::{assignment, comparison, dict, file_io, loops};
 use crate::{FlError, Value, ValueTypes};
 use crate::{parser::Parser, stdlib::arithmetic, stdlib::logic, stdlib::control_structures};
 
@@ -45,6 +45,7 @@ impl Engine {
         dict::add_dict_functions(global.as_ref());
         loops::add_loop_functions(global.as_ref());
         loops::add_list_loop_functions(global.as_ref());
+        file_io::add_file_io_functions(global.as_ref());
 
         Engine { scope: global }
     }
