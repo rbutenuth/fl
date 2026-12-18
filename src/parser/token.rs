@@ -153,9 +153,9 @@ mod tests {
         let t = Token::new_with_pos(Type::TInteger { value: 42 }, pos);
         assert_eq!(Type::TInteger { value: 42 }, t.t_type);
         let pos2 = t.position;
-        assert_eq!(pos2.get_line(), 1);
-        assert_eq!(pos2.get_column(), 10);
-        assert_eq!(pos2.get_source(), file);
+        assert_eq!(pos2.line(), 1);
+        assert_eq!(pos2.column(), 10);
+        assert_eq!(pos2.source(), file);
         assert_eq!(pos2.to_string(), "file.fpl:1:10")
     }
 }

@@ -48,15 +48,24 @@ impl Position {
         }
     }
 
-    pub fn get_source(&self) -> Arc<String> {
+    pub fn with_function(&self, function: impl Into<String>) -> Self {
+        Position {
+            source: self.source.clone(),
+            function: Arc::new(function.into()),
+            line: self.line,
+            column: self.column,
+        }
+    }
+
+    pub fn source(&self) -> Arc<String> {
         self.source.clone()
     }
 
-    pub fn get_line(&self) -> usize {
+    pub fn line(&self) -> usize {
         self.line
     }
 
-    pub fn get_column(&self) -> usize {
+    pub fn column(&self) -> usize {
         self.column
     }
 
@@ -76,6 +85,14 @@ impl Position {
 
 impl Display for Position {
     fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        write!(f, "{}:{}:{}", self.source, self.line, self.column)
+        if self.function.len() > 0 {
+            write!(
+                f,
+                "{}:{}:{}({})",
+                self.source, self.line, self.column, self.function
+            )
+        } else {
+            write!(f, "{}:{}:{}", self.source, self.line, self.column)
+        }
     }
 }

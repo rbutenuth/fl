@@ -18,7 +18,7 @@ impl ParameterPlaceholder {
     }
 
     pub fn evaluate(&self, scope: &Arc<dyn Scope>) -> Result<Value, FlError> {
-        match scope.get_parameter_scope() {
+        match scope.parameter_scope() {
             Some(p) => match p.get(self.index) {
                 Value::Lazy(lazy) => lazy.evaluate(),
                 other => Ok(other),
@@ -30,7 +30,7 @@ impl ParameterPlaceholder {
     }
 
     pub fn quote(&self, scope: &Arc<dyn Scope>) -> Result<Value, FlError> {
-        match scope.get_parameter_scope() {
+        match scope.parameter_scope() {
             Some(p) => match p.get(self.index) {
                 Value::Lazy(lazy) => Ok(lazy.original_expression()),
                 other => Ok(other),
@@ -68,25 +68,25 @@ impl Callable for LambdaCallable {
                 .iter()
                 .take(fixed)
                 .zip(self.parameters.iter())
-                .map(|(arg, p)| prepare(arg, p.get_types(), p.get_name(), p.is_eager()))
+                .map(|(arg, p)| prepare(arg, p.types(), p.name(), p.is_eager()))
                 .collect();
             let rest: Vec<Value> = args
                 .iter()
                 .skip(fixed)
-                .map(|arg| prepare(arg, last.get_types(), last.get_name(), last.is_eager()))
+                .map(|arg| prepare(arg, last.types(), last.name(), last.is_eager()))
                 .collect();
             parameters.push(Value::List(FlList::from_vec_values(rest)));
             parameters
         } else {
             args.iter()
                 .zip(self.parameters.iter())
-                .map(|(arg, p)| prepare(arg, p.get_types(), p.get_name(), p.is_eager()))
+                .map(|(arg, p)| prepare(arg, p.types(), p.name(), p.is_eager()))
                 .collect()
         };
         let parameter_scope = ParameterScope::new(
             self.defining_scope.clone(),
             self.name_to_index.clone(),
-            self.parameters.iter().map(|p| p.get_types()).collect(),
+            self.parameters.iter().map(|p| p.types()).collect(),
             Arc::new(parameters),
         );
 

@@ -129,8 +129,8 @@ mod tests {
             let Value::Function(function) = &entry.value else {
                 continue;
             };
-            let name = format!("{}::{}", function.get_package(), function.get_name());
-            for sample in function.get_samples() {
+            let name = format!("{}::{}", function.package(), function.name());
+            for sample in function.samples() {
                 // Fresh child scope per sample, so samples like (def a 42) don't leak.
                 let scope_per_sample: Arc<dyn Scope> = Arc::new(MapScope::new(Some(engine.scope.clone())));
                 sample_count += 1;

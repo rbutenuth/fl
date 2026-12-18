@@ -414,7 +414,7 @@ impl fmt::Display for Value {
             Value::Symbol(symbol) => write!(f, "{}", symbol.name())?,
             Value::Text(text) => write!(f, "\"{}\"", text)?,
             Value::Dict(dict) =>  write!(f, "<dict with {} entries>", dict.number_of_entries())?,
-            Value::Function(function) => write!(f, "<function {}>", function.get_name())?,
+            Value::Function(function) => write!(f, "<function {}>", function.name())?,
             Value::Lazy(l) => write!(f, "{}", l.original_expression())?,
             Value::Parameter(p) => write!(f, "<parameter {}>", p.symbol.name())?,
         }

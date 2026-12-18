@@ -269,11 +269,11 @@ pub fn add_list_functions(scope: &dyn Scope) {
         false,
         Box::new(|scope: &Arc<dyn Scope>, p: &Vec<Value>|{
             let comparator = p[0].as_function()?;
-            if comparator.is_vararg() || comparator.get_parameter_count() != 2 {
+            if comparator.is_vararg() || comparator.parameter_count() != 2 {
                 return Err(FlError::new(format!(
                     "sort: comparator must be a function with exactly two parameters and not vararg, but {} has {} parameter(s){}",
-                    comparator.get_name(),
-                    comparator.get_parameter_count(),
+                    comparator.name(),
+                    comparator.parameter_count(),
                     if comparator.is_vararg() { " and is vararg" } else { "" }
                 )));
             }

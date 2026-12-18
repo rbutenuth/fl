@@ -93,11 +93,11 @@ impl Parameter {
         Ok(Parameter::new(name, comment, types, eager))
     }
 
-    pub fn get_name(&self) -> String {
+    pub fn name(&self) -> String {
         self.name.clone()
     }
 
-    pub fn get_types(&self) -> ValueTypes {
+    pub fn types(&self) -> ValueTypes {
         self.types
     }
 
@@ -208,19 +208,19 @@ impl FlFunction {
         }
     }
 
-    pub fn get_position(&self) -> Position {
+    pub fn position(&self) -> Position {
         self.position.clone()
     }
 
-    pub fn get_package(&self) -> &str {
+    pub fn package(&self) -> &str {
         &self.package
     }
 
-    pub fn get_name(&self) -> &str {
+    pub fn name(&self) -> &str {
         &self.name
     }
 
-    pub fn get_parameter_count(&self) -> usize {
+    pub fn parameter_count(&self) -> usize {
         self.parameters.len()
     }
 
@@ -228,7 +228,7 @@ impl FlFunction {
         self.is_vararg
     }
 
-    pub fn get_samples(&self) -> &[Sample] {
+    pub fn samples(&self) -> &[Sample] {
         &self.samples
     }
 
@@ -261,7 +261,9 @@ impl FlFunction {
             callable,
             samples,
         );
-        scope.define(&name, ValueTypes::FUNCTION, Value::Function(Arc::new(f))).unwrap();
+        scope
+            .define(&name, ValueTypes::FUNCTION, Value::Function(Arc::new(f)))
+            .unwrap();
     }
 
     /// Evaluate the eager arguments in `scope`, then call the function.
@@ -289,7 +291,12 @@ impl FlFunction {
         self.call(scope, parameters)
     }
 
-    pub fn make_lazy(value: Value, types: ValueTypes, name: String, scope: &Arc<dyn Scope>) -> Value {
+    pub fn make_lazy(
+        value: Value,
+        types: ValueTypes,
+        name: String,
+        scope: &Arc<dyn Scope>,
+    ) -> Value {
         match value {
             Value::Lazy(lazy) => Value::Lazy(lazy),
             v if v.evaluates_to_self() => v,
@@ -301,7 +308,7 @@ impl FlFunction {
         self: &Arc<Self>,
         scope: &Arc<dyn Scope>,
         parameters: Vec<Value>,
-        expected: usize
+        expected: usize,
     ) -> Result<Value, FlError> {
         let missing = expected - parameters.len();
         // The specs of the parameters not yet given. For a vararg function this includes
@@ -339,7 +346,30 @@ impl FlFunction {
         ))))
     }
 
-    pub fn call(self: &Arc<Self>, scope: &Arc<dyn Scope>, parameters: Vec<Value>) -> Result<Value, FlError> {
+    pub fn call(
+        self: &Arc<Self>,
+        scope: &Arc<dyn Scope>,
+        parameters: Vec<Value>,
+    ) -> Result<Value, FlError> {
+        match self.internal_call(scope, parameters) {
+            Err(error) => {
+                let cause = Some(Arc::new(error.clone()));
+                Err(FlError {
+                    message: error.message,
+                    id: error.id,
+                    position: Arc::new(error.position.with_function(self.name.clone())),
+                    cause: cause,
+                })
+            }
+            Ok(value) => Ok(value),
+        }
+    }
+
+    fn internal_call(
+        self: &Arc<Self>,
+        scope: &Arc<dyn Scope>,
+        parameters: Vec<Value>,
+    ) -> Result<Value, FlError> {
         // Can not underflow: vararg only possible if there is at least one parameter.
         let expected = if self.is_vararg {
             self.parameters.len() - 1
@@ -409,7 +439,12 @@ mod tests {
             "some package",
             "first",
             "returns first parameter",
-            Arc::new(vec![Parameter::new("a", "the value", ValueTypes::ALL, true)]),
+            Arc::new(vec![Parameter::new(
+                "a",
+                "the value",
+                ValueTypes::ALL,
+                true,
+            )]),
             is_vararg,
             Box::new(First),
             Vec::new(),
@@ -438,15 +473,19 @@ mod tests {
                 Parameter::new("b", "", ValueTypes::ALL, true),
             ]),
             false,
-            Box::new(|_scope: &Arc<dyn Scope>, p: &Vec<Value>| match (&p[0], &p[1]) {
-                (Value::Integer(a), Value::Integer(b)) => Ok(Value::Integer(a - b)),
-                _ => Err(FlError::new("integers expected")),
-            }),
+            Box::new(
+                |_scope: &Arc<dyn Scope>, p: &Vec<Value>| match (&p[0], &p[1]) {
+                    (Value::Integer(a), Value::Integer(b)) => Ok(Value::Integer(a - b)),
+                    _ => Err(FlError::new("integers expected")),
+                },
+            ),
             Vec::new(),
         ));
 
         let curried = subtract.call(&scope, vec![Value::Integer(10)]).unwrap();
-        let Value::Function(curried) = curried else { panic!("expected a function") };
+        let Value::Function(curried) = curried else {
+            panic!("expected a function")
+        };
         let result = curried.call(&scope, vec![Value::Integer(3)]);
 
         assert_eq!(Ok(Value::Integer(7)), result);
@@ -571,7 +610,12 @@ mod tests {
             "p",
             "f",
             "",
-            Arc::new(vec![Parameter::new("n", "a number", ValueTypes::NUMBER, true)]),
+            Arc::new(vec![Parameter::new(
+                "n",
+                "a number",
+                ValueTypes::NUMBER,
+                true,
+            )]),
             true,
             Box::new(|_scope: &Arc<dyn Scope>, parameters: &Vec<Value>| Ok(parameters[0].clone())),
             Vec::new(),

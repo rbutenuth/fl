@@ -1,6 +1,6 @@
 use std::{env, fs, process, sync::Arc};
 
-use fl::interpreter::{Engine};
+use fl::interpreter::Engine;
 use fl::parser::Parser;
 
 fn main() {
@@ -25,14 +25,20 @@ fn main() {
             match value_or_err {
                 Ok(value) => match engine.evaluate(value) {
                     Ok(result) => println!("{}", result),
-                    Err(e) => { println!("{}", e); break }
+                    Err(e) => {
+                        println!("{}", e);
+                        break;
+                    }
                 },
-                Err(e) => { println!("{}", e); break }
+                Err(e) => {
+                    println!("{}", e);
+                    let _position = Some(e.position());
+                    break;
+                }
             }
         }
     }
 }
-
 
 #[cfg(test)]
 pub mod tests {
@@ -42,8 +48,5 @@ pub mod tests {
     #[test]
     fn create() {
         let _engine = Engine::new();
-        
     }
-
 }
-

@@ -14,10 +14,10 @@ pub struct ScopeEntry {
 
 pub trait Scope: Send + Sync {
     /// Get next Scope in chain (if there is a next).
-    fn get_next(&self) -> Option<&dyn Scope>;
+    fn next(&self) -> Option<&dyn Scope>;
 
     /// If this is a ParameterScope, return it. Otherwise search the chain up.
-    fn get_parameter_scope(&self) -> Option<&ParameterScope>;
+    fn parameter_scope(&self) -> Option<&ParameterScope>;
 
     /// Define a value in this scope.
     /// Returns an error when this scope already has a mapping for the key.
@@ -147,12 +147,12 @@ impl MapScope {
 }
 
 impl Scope for MapScope {
-    fn get_next(&self) -> Option<&dyn Scope> {
+    fn next(&self) -> Option<&dyn Scope> {
         self.next.as_deref()
     }
 
-    fn get_parameter_scope(&self) -> Option<&ParameterScope> {
-        self.next.as_ref()?.get_parameter_scope()
+    fn parameter_scope(&self) -> Option<&ParameterScope> {
+        self.next.as_ref()?.parameter_scope()
     }
 
     fn define(&self, key: &str, types: ValueTypes, value: Value) -> Result<(), FlError> {
@@ -176,7 +176,7 @@ impl Scope for MapScope {
     fn define_global(&self, key: &str, value_types: ValueTypes, value: Value) -> Result<(), FlError> {
         // Walk up the chain until the outermost (global) scope is reached.
         let mut global: &dyn Scope = self;
-        while let Some(next) = global.get_next() {
+        while let Some(next) = global.next() {
             global = next;
         }
         global.define(key, value_types, value)
@@ -191,7 +191,7 @@ impl Scope for MapScope {
         match removed {
             Some(node) => Ok(node.into_inner().expect("node lock poisoned").value),
             None => {
-                match self.get_next() {
+                match self.next() {
                     Some(next) => next.undefine(key),
                     None => Err(Self::no_mapping(key)),
                 }
@@ -222,7 +222,7 @@ impl Scope for MapScope {
         // The locks are released before the next scope is asked.
         match self.replace_in_map(key, new_value.clone())? {
             Some(old) => Ok(old),
-            None => match self.get_next() {
+            None => match self.next() {
                 Some(next) => next.set(key, new_value),
                 None => Err(Self::no_mapping(key)),
             },
@@ -271,7 +271,7 @@ pub mod tests {
     #[test]
     fn create() {
         let scope = MapScope::new(None);
-        assert!(scope.get_next().is_none());
+        assert!(scope.next().is_none());
         assert_eq!(Value::Nil, scope.get("a"));
     }
 

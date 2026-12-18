@@ -189,7 +189,7 @@ mod tests {
         let mut p = Parser::parser_from_string("  )");
         let err = p.next().unwrap().unwrap_err();
         let pos = err.position();
-        assert_eq!((1, 3), (pos.get_line(), pos.get_column()));
+        assert_eq!((1, 3), (pos.line(), pos.column()));
     }
 
     #[test]
@@ -198,7 +198,7 @@ mod tests {
         assert!(p.next().unwrap().is_ok());
         let err = p.next().unwrap().unwrap_err();
         let pos = err.position();
-        assert_eq!((2, 3), (pos.get_line(), pos.get_column()));
+        assert_eq!((2, 3), (pos.line(), pos.column()));
     }
 
     #[test]

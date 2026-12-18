@@ -49,11 +49,11 @@ impl ParameterScope {
 }
 
 impl Scope for ParameterScope {
-    fn get_next(&self) -> Option<&dyn Scope> {
-        self.map_scope.get_next()
+    fn next(&self) -> Option<&dyn Scope> {
+        self.map_scope.next()
     }
 
-    fn get_parameter_scope(&self) -> Option<&ParameterScope> {
+    fn parameter_scope(&self) -> Option<&ParameterScope> {
         Some(self)
     }
 
