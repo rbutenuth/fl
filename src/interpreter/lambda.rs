@@ -199,6 +199,20 @@ fn create_function(
     ))))
 }
 
+/// The parameter list of a dynamic function may contain texts: "x:i" is the same as the
+/// symbol x:i. Everything else is left as is, `create_function` checks for symbols.
+fn texts_to_symbols(parameter_list: &Value) -> Result<Value, FlError> {
+    let elements: Vec<Value> = parameter_list
+        .as_list()?
+        .into_iter()
+        .map(|v| match v {
+            Value::Text(text) => Value::Symbol(Symbol::new(&text, None, None)),
+            other => other,
+        })
+        .collect();
+    Ok(Value::List(FlList::from_vec_values(elements)))
+}
+
 pub fn add_lambda_functions(scope: &dyn Scope) {
     FlFunction::put_in_scope(
         scope,
@@ -256,6 +270,105 @@ pub fn add_lambda_functions(scope: &dyn Scope) {
             Sample::new(
                 "(list (def-function a (x) x) (def-function a (x) x))",
                 "Error: \"a\" is already defined in scope",
+            ),
+        ],
+    );
+
+    FlFunction::put_in_scope(
+        scope,
+        "functions",
+        "lambda-dynamic",
+        "Create an anonymous function. In contrast to lambda, both parameters are evaluated: \
+         The first one must result in a list of symbols and / or texts (the parameter names), \
+         the second one in a list of expressions (the body of the function).",
+        vec![
+            Parameter::new_from_spec("parameter-list", "A list of symbols and / or texts", "EL")
+                .unwrap(),
+            Parameter::new_from_spec("code-list", "A list of expressions", "EL").unwrap(),
+        ],
+        false,
+        Box::new(|scope: &Arc<dyn Scope>, p: &Vec<Value>| {
+            let code: Vec<Value> = p[1].as_list()?.into_iter().collect();
+            create_function(scope, "lambda", &texts_to_symbols(&p[0])?, &code)
+        }),
+        vec![
+            Sample::new("((lambda-dynamic '(x) '((* x x))) 7)", "49"),
+            Sample::new("((lambda-dynamic '(x y) '((+ x y))) 1 2)", "3"),
+            Sample::new("((lambda-dynamic '(\"x\" \"y:i\") '((- x y))) 5 2)", "3"),
+            Sample::new("((lambda-dynamic '() '(42)))", "42"),
+            Sample::new("((lambda-dynamic '(x) '()) 1)", "nil"),
+            Sample::new("((lambda-dynamic '(x y...) '((list x y))) 1 2 3)", "(1 (2 3))"),
+            Sample::new(
+                "((lambda-dynamic (list 'x) (list (list '* 'x 3))) 4)",
+                "12",
+            ),
+            Sample::new("(((lambda-dynamic '(x y) '((+ x y))) 1) 2)", "3"), // Currying
+            Sample::new(
+                "(lambda-dynamic 1 '())",
+                "Error: Variable parameter-list expects List, but got Integer",
+            ),
+            Sample::new(
+                "(lambda-dynamic '() 1)",
+                "Error: Variable code-list expects List, but got Integer",
+            ),
+            Sample::new("(lambda-dynamic '(1) '())", "Error: Not a symbol: Integer(1)"),
+            Sample::new(
+                "(lambda-dynamic '(x x) '())",
+                "Error: Duplicate parameter x",
+            ),
+        ],
+    );
+
+    FlFunction::put_in_scope(
+        scope,
+        "functions",
+        "def-function-dynamic",
+        "Create a named function, define it in current scope and return it. In contrast to \
+         def-function, all parameters are evaluated: The name must result in a symbol or a text, \
+         the parameter list in a list of symbols and / or texts and the code in a list of \
+         expressions.",
+        vec![
+            Parameter::new_from_spec("name", "A symbol or a text", "EST").unwrap(),
+            Parameter::new_from_spec("parameter-list", "A list of symbols and / or texts", "EL")
+                .unwrap(),
+            Parameter::new_from_spec("code-list", "A list of expressions", "EL").unwrap(),
+        ],
+        false,
+        Box::new(|scope: &Arc<dyn Scope>, p: &Vec<Value>| {
+            let name = p[0].as_identifier()?;
+            let code: Vec<Value> = p[2].as_list()?.into_iter().collect();
+            let function = create_function(scope, &name, &texts_to_symbols(&p[1])?, &code)?;
+            scope.define(&name, ValueType::Function.into(), function.clone())?;
+            Ok(function)
+        }),
+        vec![
+            Sample::new(
+                "(list (def-function-dynamic 'square '(x) '((* x x))) (square 7))",
+                "(<function square> 49)",
+            ),
+            Sample::new(
+                "(list (def-function-dynamic \"cube\" '(x) '((* x x x))) (cube 2))",
+                "(<function cube> 8)",
+            ),
+            Sample::new(
+                "(list (def-function-dynamic (symbol \"answer\") '() '(42)) (answer))",
+                "(<function answer> 42)",
+            ),
+            Sample::new(
+                "(list (def-function-dynamic 'add '(x:i y:i) '((+ x y))) (add 1 2))",
+                "(<function add> 3)",
+            ),
+            Sample::new(
+                "(list (def-function-dynamic 'fac '(n) '((if-else (le n 1) 1 (* n (fac (- n 1)))))) (fac 5))",
+                "(<function fac> 120)",
+            ),
+            Sample::new(
+                "(list (def-function-dynamic 'a '(x) '(x)) (def-function-dynamic 'a '(x) '(x)))",
+                "Error: \"a\" is already defined in scope",
+            ),
+            Sample::new(
+                "(def-function-dynamic 1 '() '())",
+                "Error: Variable name expects Symbol or Text, but got Integer",
             ),
         ],
     );
