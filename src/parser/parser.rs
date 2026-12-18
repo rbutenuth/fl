@@ -184,7 +184,7 @@ mod tests {
     fn test_error_has_position() {
         let mut p = Parser::parser_from_string("  )");
         let err = p.next().unwrap().unwrap_err();
-        let pos = err.position().expect("position expected");
+        let pos = err.position();
         assert_eq!((1, 3), (pos.line, pos.column));
     }
 
@@ -193,7 +193,7 @@ mod tests {
         let mut p = Parser::parser_from_string("1\n  (2 3");
         assert!(p.next().unwrap().is_ok());
         let err = p.next().unwrap().unwrap_err();
-        let pos = err.position().expect("position expected");
+        let pos = err.position();
         assert_eq!((2, 3), (pos.line, pos.column));
     }
 

@@ -20,6 +20,9 @@ impl Position {
         Position { name: Arc::new(String::from("<anonymous>")), line, column }
     }
 
+    pub fn unknown() -> Self {
+        Position { name: Arc::new(String::from("<unknown>")), line: 0, column: 0 }
+    }
 }
 
 impl Display for Position {

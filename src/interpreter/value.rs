@@ -373,11 +373,9 @@ impl Value {
             Value::Function(function) => function
                 .evaluate_arguments_and_call(scope, elements.collect())
                 .map_err(|error| match position {
-                    Some(position) if error.position().is_none() => error.with_position(position),
-                    // The error already has a position (from a deeper call): add this call
-                    // as a new error and keep the inner one as source.
+                    // TODO
                     Some(position) => {
-                        FlError::with_source(error.message.clone(), error).with_position(position)
+                        FlError::with_cause(error.message.clone(), error).with_position(position)
                     }
                     None => error,
                 }),
