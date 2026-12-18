@@ -141,6 +141,7 @@ impl Sample {
         Sample {
             position: Position::new(
                 Arc::new(String::from(caller.file())),
+                Arc::new(String::new()),
                 caller.line() as usize,
                 caller.column() as usize,
             ),
@@ -245,6 +246,7 @@ impl FlFunction {
         let caller = std::panic::Location::caller();
         let position = Position::new(
             Arc::new(String::from(caller.file())),
+            Arc::new(String::new()),
             caller.line() as usize,
             caller.column() as usize,
         );

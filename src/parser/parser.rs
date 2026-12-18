@@ -1,13 +1,15 @@
 use std::sync::Arc;
 
+use crate::interpreter::Symbol;
+use crate::parser::Position;
 use crate::{
-    FlError, Value::self, list::FlList, parser::{
+    FlError, Value,
+    list::FlList,
+    parser::{
         scanner::Scanner,
         token::{Token, Type::*},
     },
 };
-use crate::interpreter::Symbol;
-use crate::parser::Position;
 
 pub struct Parser {
     scanner: Scanner,
@@ -52,10 +54,13 @@ impl Parser {
         Parser::from_scanner(Scanner::from_string(content))
     }
 
-    pub fn parser_from_string_with_source(name: impl Into<String>, content: impl Into<String>) -> Parser {
+    pub fn parser_from_string_with_source(
+        name: impl Into<String>,
+        content: impl Into<String>,
+    ) -> Parser {
         let chars: Vec<char> = content.into().chars().collect();
         Parser::from_scanner(Scanner::from_named_source(
-            Position::new(Arc::new(name.into()), 1, 1),
+            Position::new(Arc::new(name.into()), Arc::new(String::new()), 1, 1),
             Box::new(chars.into_iter()),
         ))
     }
@@ -94,7 +99,9 @@ impl Parser {
             match &self.next_token {
                 None => {
                     // Report the position of the unclosed (
-                    return Err(FlError::new("Unexpected end of source in list").with_position(start));
+                    return Err(
+                        FlError::new("Unexpected end of source in list").with_position(start)
+                    );
                 }
                 Some(token) if matches!(token.t_type, TRightParen) => break,
                 Some(_) => {
@@ -123,11 +130,11 @@ impl Parser {
 
 #[cfg(test)]
 mod tests {
-    use crate::{Value, FlError};
-    use crate::parser::parser::Parser;
-    use crate::list::tests::*;
-    use std::sync::Arc;
     use crate::interpreter::Symbol;
+    use crate::list::tests::*;
+    use crate::parser::parser::Parser;
+    use crate::{FlError, Value};
+    use std::sync::Arc;
 
     #[test]
     fn test_empty_source() {
@@ -169,15 +176,12 @@ mod tests {
         }
     }
 
-// Value::Symbol(Symbol::new(symbol, comment))
+    // Value::Symbol(Symbol::new(symbol, comment))
 
     #[test]
     fn test_unexpected_right_paren() {
         let mut p = Parser::parser_from_string(")");
-        assert_eq!(
-            Err(FlError::new("unexpected )")),
-            p.next().unwrap()
-        );
+        assert_eq!(Err(FlError::new("unexpected )")), p.next().unwrap());
     }
 
     #[test]
