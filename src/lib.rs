@@ -97,6 +97,10 @@ impl FlError {
     pub fn position(&self) -> Arc<Position> {
         self.position.clone()
     }
+
+    pub fn cause(&self) -> Option<&FlError> {
+        self.cause.as_deref()
+    }
 }
 
 #[cfg(test)]

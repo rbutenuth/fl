@@ -373,7 +373,6 @@ impl Value {
             Value::Function(function) => function
                 .evaluate_arguments_and_call(scope, elements.collect())
                 .map_err(|error| match position {
-                    // TODO
                     Some(position) => {
                         FlError::with_cause(error.message.clone(), error).with_position(position)
                     }

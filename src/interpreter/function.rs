@@ -351,25 +351,6 @@ impl FlFunction {
         scope: &Arc<dyn Scope>,
         parameters: Vec<Value>,
     ) -> Result<Value, FlError> {
-        match self.internal_call(scope, parameters) {
-            Err(error) => {
-                let cause = Some(Arc::new(error.clone()));
-                Err(FlError {
-                    message: error.message,
-                    id: error.id,
-                    position: Arc::new(error.position.with_function(self.name.clone())),
-                    cause: cause,
-                })
-            }
-            Ok(value) => Ok(value),
-        }
-    }
-
-    fn internal_call(
-        self: &Arc<Self>,
-        scope: &Arc<dyn Scope>,
-        parameters: Vec<Value>,
-    ) -> Result<Value, FlError> {
         // Can not underflow: vararg only possible if there is at least one parameter.
         let expected = if self.is_vararg {
             self.parameters.len() - 1

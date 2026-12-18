@@ -1,7 +1,22 @@
 use std::{env, fs, process, sync::Arc};
 
+use fl::FlError;
 use fl::interpreter::Engine;
 use fl::parser::Parser;
+
+/// Prints the chain of errors, root cause first and the outermost error last.
+fn print_stacktrace(error: &FlError) {
+    let mut entries = vec![error];
+    let mut current = error.cause();
+    while let Some(cause) = current {
+        entries.push(cause);
+        current = cause.cause();
+    }
+    entries.reverse();
+    for entry in entries {
+        println!("{}", entry);
+    }
+}
 
 fn main() {
     let files: Vec<String> = env::args().skip(1).collect();
@@ -26,13 +41,12 @@ fn main() {
                 Ok(value) => match engine.evaluate(value) {
                     Ok(result) => println!("{}", result),
                     Err(e) => {
-                        println!("{}", e);
+                        print_stacktrace(&e);
                         break;
                     }
                 },
                 Err(e) => {
-                    println!("{}", e);
-                    let _position = Some(e.position());
+                    print_stacktrace(&e);
                     break;
                 }
             }
