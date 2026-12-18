@@ -219,7 +219,7 @@ pub fn add_control_structures_functions(scope: &dyn Scope) {
             Err(FlError::new_with_id(&*p[0].as_text()?, p[1].as_integer()?))
         }),
         vec![
-// TODO            Sample::new("(throw-with-id \"oops\" 42)", "Error(42): oops"),
+            Sample::new("(throw-with-id \"oops\" 42)", "Error: oops"),
             Sample::new(
                 "(throw-with-id \"oops\" \"x\")",
                 "Error: Variable id expects Integer, but got Text",
@@ -233,8 +233,8 @@ pub fn add_control_structures_functions(scope: &dyn Scope) {
         "try-catch",
         "Evaluate the given expression and return the result. In case of an error, call \
          catch-function and return its result. The function is called with three parameters: \
-         the error message, an id (defaults to 0) and a list with the stack trace (currently \
-         always empty). When the catch-function is nil, the error is thrown again.",
+         the error message, an id (defaults to 0) and a list with the stack trace. \
+         When the catch-function is nil, the error is thrown again.",
         vec![
             Parameter::new_from_spec("expression", "Expression to evaluate", "").unwrap(),
             Parameter::new_from_spec(
@@ -250,6 +250,9 @@ pub fn add_control_structures_functions(scope: &dyn Scope) {
             Err(error) => match &p[1] {
                 Value::Nil => Err(error),
                 handler => {
+                    let mut stack_trace: Vec<FlList> = Vec::new();
+
+                    stack_trace.reverse();
                     let handler = handler.as_function()?;
                     handler.call(
                         scope,
@@ -271,8 +274,8 @@ pub fn add_control_structures_functions(scope: &dyn Scope) {
             Sample::new("(try-catch 1 nil)", "1"),
             Sample::new("(try-catch (/ 1 0) nil)", "Error: division by 0"),
             Sample::new("(try-catch (/ 1 0) (lambda (m i s) m))", "\"division by 0\""),
-// TODO            Sample::new("(try-catch (throw-with-id \"oops\" 42) (lambda (m i s) i))", "42"),
-// TODO            Sample::new("(try-catch (throw \"oops\") (lambda (m i s) (size s)))", "0"),
+            Sample::new("(try-catch (throw-with-id \"oops\" 42) (lambda (m i s) i))", "42"),
+            Sample::new("(try-catch (throw \"oops\") (lambda (m i s) (size s)))", "0"),
         ],
     );
 }

@@ -374,10 +374,11 @@ impl Value {
                 .evaluate_arguments_and_call(scope, elements.collect())
                 .map_err(|error| match position {
                     Some(position) => {
+                        let (message, id) = (error.message.clone(), error.id());
                         if error.position.line() > 0 && error.position.column() > 0 {
-                            FlError::with_cause(error.message.clone(), error).with_position(position)
+                            FlError::with_cause_and_id(message, error, id).with_position(position)
                         } else {
-                            FlError::new(error.message.clone()).with_position(position)
+                            FlError::new_with_id(message, id).with_position(position)
                         }
                     }
                     None => error,
