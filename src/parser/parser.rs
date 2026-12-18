@@ -55,7 +55,7 @@ impl Parser {
     pub fn parser_from_string_with_source(name: impl Into<String>, content: impl Into<String>) -> Parser {
         let chars: Vec<char> = content.into().chars().collect();
         Parser::from_scanner(Scanner::from_named_source(
-            Position { name: Arc::new(name.into()), line: 1, column: 1 },
+            Position { source: Arc::new(name.into()), line: 1, column: 1 },
             Box::new(chars.into_iter()),
         ))
     }
