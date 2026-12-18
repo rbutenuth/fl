@@ -508,4 +508,20 @@ pub fn add_string_functions(scope: &dyn Scope) {
             Sample::new("(name-of-symbol (list 1))", "Error: Not a symbol: List(FlList { buckets: [Bucket { values: [Integer(1)] }] })"),
         ],
     );
+
+/*
+### serialize-to-json
+Convert value to JSON string. When the value contains symbols, `true` and `false` will be converted to
+JSON boolean values. All other symbols are converted to JSON strings.
+```
+(serialize-to-json value)
+```
+
+### parse-json
+Convert a JSON string to list/object.
+`true` and `false` are converted to 1 and 0.
+```
+(parse-json string)
+```
+*/
 }
