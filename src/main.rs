@@ -1,8 +1,12 @@
+use std::cell::RefCell;
+use std::io;
+use std::rc::Rc;
 use std::{fs, process, sync::Arc};
 
 use clap::Parser as ClapParser;
 use fl::FlError;
 use fl::interpreter::Engine;
+use fl::Position;
 use fl::parser::Parser;
 
 /// The fl interpreter: evaluates all expressions of the given files, one file after the other.
@@ -10,7 +14,7 @@ use fl::parser::Parser;
 #[command(version, about)]
 struct Cli {
     /// Source files to run
-    #[arg(required = true, value_name = "FILE")]
+    #[arg(value_name = "FILE")]
     files: Vec<String>,
 }
 
@@ -28,13 +32,45 @@ fn print_stacktrace(error: &FlError) {
     }
 }
 
-fn main() {
-    let files = Cli::parse().files;
+/// Builds a `'static` iterator yielding `io::Result<char>` from stdin
+fn stdin_chars() -> impl Iterator<Item = io::Result<char>> {
+    // io::stdin() implements BufRead directly without .lock(),
+    // allowing the returned iterator to satisfy `'static`.
+    io::stdin().lines().flat_map(|line_res| match line_res {
+        Ok(mut line) => {
+            line.push('\n');
+            let chars: Vec<_> = line.chars().map(Ok).collect();
+            chars.into_iter()
+        }
+        Err(e) => vec![Err(e)].into_iter(),
+    })
+}
 
-    let engine = Engine::new();
-    let _scope = Arc::clone(&engine.scope);
+/// Evaluates all expressions delivered by the parser and prints the result of each one.
+/// The first error is printed as stacktrace and stops the evaluation.
+fn evaluate_all(engine: &Engine, parser: Parser) {
+    for value_or_err in parser {
+        match value_or_err {
+            Ok(value) => match engine.evaluate(value) {
+                Ok(result) => println!("{}", result),
+                Err(e) => {
+                    print_stacktrace(&e);
+                    break;
+                }
+            },
+            Err(e) => {
+                print_stacktrace(&e);
+                break;
+            }
+        }
+    }
+}
 
-    for file in &files {
+/// Reads, parses and evaluates the files one after the other, printing the result of each
+/// expression. An error in a file stops the evaluation of that file, the next file is still
+/// processed. A file which can't be read terminates the program.
+fn handle_files(engine: &Engine, files: &[String]) {
+    for file in files {
         let content = match fs::read_to_string(file) {
             Ok(s) => s,
             Err(e) => {
@@ -42,21 +78,40 @@ fn main() {
                 process::exit(1);
             }
         };
-        for value_or_err in Parser::parser_from_string_with_source(file, &content) {
-            match value_or_err {
-                Ok(value) => match engine.evaluate(value) {
-                    Ok(result) => println!("{}", result),
-                    Err(e) => {
-                        print_stacktrace(&e);
-                        break;
-                    }
-                },
-                Err(e) => {
-                    print_stacktrace(&e);
-                    break;
-                }
-            }
+        evaluate_all(engine, Parser::parser_from_string_with_source(file, &content));
+    }
+}
+
+/// Reads, parses and evaluates the code from stdin. A read error terminates the program.
+fn handle_stdin(engine: &Engine) {
+    // The parser needs plain chars: stop at the first read error and remember it.
+    let read_error: Rc<RefCell<Option<io::Error>>> = Rc::new(RefCell::new(None));
+    let error_slot = Rc::clone(&read_error);
+    let chars = stdin_chars().map_while(move |result| match result {
+        Ok(ch) => Some(ch),
+        Err(e) => {
+            *error_slot.borrow_mut() = Some(e);
+            None
         }
+    });
+    let start = Position::new(Arc::new(String::from("<stdin>")), Arc::new(String::new()), 1, 1);
+    evaluate_all(engine, Parser::parser_from_iterator(start, Box::new(chars)));
+    if let Some(e) = read_error.take() {
+        eprintln!("error reading stdin: {}", e);
+        process::exit(1);
+    }
+}
+
+fn main() {
+    let files = Cli::parse().files;
+
+    let engine = Engine::new();
+    let _scope = Arc::clone(&engine.scope);
+
+    if files.is_empty() {
+        handle_stdin(&engine);
+    } else {
+        handle_files(&engine, &files);
     }
 }
 
@@ -77,7 +132,8 @@ pub mod tests {
     }
 
     #[test]
-    fn cli_requires_a_file() {
-        assert!(Cli::try_parse_from(["fl"]).is_err());
+    fn cli_accepts_no_file() {
+        let cli = Cli::try_parse_from(["fl"]).unwrap();
+        assert!(cli.files.is_empty());
     }
 }

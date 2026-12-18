@@ -61,10 +61,19 @@ impl Parser {
         content: impl Into<String>,
     ) -> Parser {
         let chars: Vec<char> = content.into().chars().collect();
-        Parser::from_scanner(Scanner::from_named_source(
+        Parser::parser_from_iterator(
             Position::new(Arc::new(name.into()), Arc::new(String::new()), 1, 1),
             Box::new(chars.into_iter()),
-        ))
+        )
+    }
+
+    /// Parse the characters delivered by `chars`, which may be read lazily (e.g. from a
+    /// stream). `position` is the position of the first character.
+    pub fn parser_from_iterator(
+        position: Position,
+        chars: Box<dyn Iterator<Item = char>>,
+    ) -> Parser {
+        Parser::from_scanner(Scanner::from_named_source(position, chars))
     }
 
     fn integer(&mut self, i: i64) -> Value {
@@ -139,6 +148,7 @@ impl Parser {
 mod tests {
     use crate::interpreter::Symbol;
     use crate::list::tests::*;
+    use crate::parser::Position;
     use crate::parser::parser::Parser;
     use crate::{FlError, Value};
     use std::sync::Arc;
@@ -154,6 +164,31 @@ mod tests {
     fn test_integer_constant() {
         let mut p = Parser::parser_from_string("42");
         assert_eq!(Value::Integer(42), p.next().unwrap().unwrap());
+    }
+
+    #[test]
+    fn test_parser_from_iterator() {
+        let chars = "(1 2)\n  foo".to_string().chars().collect::<Vec<char>>().into_iter();
+        let mut p = Parser::parser_from_iterator(Position::anonymous_start(), Box::new(chars));
+        assert_eq!("(1 2)", p.next().unwrap().unwrap().to_string());
+        match p.next().unwrap().unwrap() {
+            Value::Symbol(s) => {
+                assert_eq!("foo", s.name());
+                assert_eq!(Some(&Position::anonymous(2, 3)), s.position());
+            }
+            other => panic!("expected a symbol, got {}", other),
+        }
+        assert!(p.next().is_none());
+    }
+
+    #[test]
+    fn test_parser_from_iterator_uses_start_position() {
+        let start = Position::new(Arc::new("src".to_string()), Arc::new(String::new()), 5, 7);
+        let mut p = Parser::parser_from_iterator(start.clone(), Box::new("x".chars()));
+        match p.next().unwrap().unwrap() {
+            Value::Symbol(s) => assert_eq!(Some(&start), s.position()),
+            other => panic!("expected a symbol, got {}", other),
+        }
     }
 
     #[test]
