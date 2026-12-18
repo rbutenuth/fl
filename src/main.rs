@@ -1,8 +1,18 @@
-use std::{env, fs, process, sync::Arc};
+use std::{fs, process, sync::Arc};
 
+use clap::Parser as ClapParser;
 use fl::FlError;
 use fl::interpreter::Engine;
 use fl::parser::Parser;
+
+/// The fl interpreter: evaluates all expressions of the given files, one file after the other.
+#[derive(ClapParser, Debug)]
+#[command(version, about)]
+struct Cli {
+    /// Source files to run
+    #[arg(required = true, value_name = "FILE")]
+    files: Vec<String>,
+}
 
 /// Prints the chain of errors, root cause first and the outermost error last.
 fn print_stacktrace(error: &FlError) {
@@ -19,11 +29,7 @@ fn print_stacktrace(error: &FlError) {
 }
 
 fn main() {
-    let files: Vec<String> = env::args().skip(1).collect();
-    if files.is_empty() {
-        eprintln!("usage: fl <file>...");
-        process::exit(1);
-    }
+    let files = Cli::parse().files;
 
     let engine = Engine::new();
     let _scope = Arc::clone(&engine.scope);
@@ -62,5 +68,16 @@ pub mod tests {
     #[test]
     fn create() {
         let _engine = Engine::new();
+    }
+
+    #[test]
+    fn cli_takes_one_or_more_files() {
+        let cli = Cli::try_parse_from(["fl", "a.fl", "b.fl"]).unwrap();
+        assert_eq!(vec!["a.fl", "b.fl"], cli.files);
+    }
+
+    #[test]
+    fn cli_requires_a_file() {
+        assert!(Cli::try_parse_from(["fl"]).is_err());
     }
 }
