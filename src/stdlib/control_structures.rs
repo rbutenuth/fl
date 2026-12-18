@@ -219,7 +219,7 @@ pub fn add_control_structures_functions(scope: &dyn Scope) {
             Err(FlError::new_with_id(&*p[0].as_text()?, p[1].as_integer()?))
         }),
         vec![
-            Sample::new("(throw-with-id \"oops\" 42)", "Error: oops"),
+            Sample::new("(throw-with-id \"oops\" 42)", "Error(42): oops"),
             Sample::new(
                 "(throw-with-id \"oops\" \"x\")",
                 "Error: Variable id expects Integer, but got Text",
@@ -250,8 +250,20 @@ pub fn add_control_structures_functions(scope: &dyn Scope) {
             Err(error) => match &p[1] {
                 Value::Nil => Err(error),
                 handler => {
-                    let mut stack_trace: Vec<FlList> = Vec::new();
-
+                    // One entry per error in the cause chain: (source function line column).
+                    // Reversed, so the root cause comes first and the outermost error last.
+                    let mut stack_trace: Vec<Value> = Vec::new();
+                    let mut current = Some(&error);
+                    while let Some(e) = current {
+                        let position = e.position();
+                        stack_trace.push(Value::List(FlList::from_vec_values(vec![
+                            Value::Text(Arc::from(position.source().as_str())),
+                            Value::Text(Arc::from(position.function().as_str())),
+                            Value::Integer(position.line() as i64),
+                            Value::Integer(position.column() as i64),
+                        ])));
+                        current = e.cause();
+                    }
                     stack_trace.reverse();
                     let handler = handler.as_function()?;
                     handler.call(
@@ -260,7 +272,7 @@ pub fn add_control_structures_functions(scope: &dyn Scope) {
                             Value::Text(Arc::from(error.message())),
                             Value::Integer(error.id()),
                             FlLazy::new_evaluated(
-                                Value::List(FlList::empty()),
+                                Value::List(FlList::from_vec_values(stack_trace)),
                                 ValueTypes::ALL,
                                 "stack-trace".to_string(),
                                 Arc::clone(scope),
@@ -275,7 +287,8 @@ pub fn add_control_structures_functions(scope: &dyn Scope) {
             Sample::new("(try-catch (/ 1 0) nil)", "Error: division by 0"),
             Sample::new("(try-catch (/ 1 0) (lambda (m i s) m))", "\"division by 0\""),
             Sample::new("(try-catch (throw-with-id \"oops\" 42) (lambda (m i s) i))", "42"),
-            Sample::new("(try-catch (throw \"oops\") (lambda (m i s) (size s)))", "0"),
+            Sample::new("(try-catch (throw \"oops\") (lambda (m i s) (size s)))", "1"),
+            Sample::new("(try-catch (throw \"oops\") (lambda (m i s) s))", "((\"<anonymous>\" \"throw\" 1 13))"),
         ],
     );
 }
