@@ -104,23 +104,6 @@ pub fn add_file_io_functions(scope: &dyn Scope) {
     FlFunction::put_in_scope(
         scope,
         "file-io",
-        "to-string",
-        "Converts an expression into its string representation.",
-        vec![Parameter::new_from_spec("expression", "Expression to convert", "E").unwrap()],
-        false,
-        Box::new(|_scope: &Arc<dyn Scope>, p: &Vec<Value>| {
-            Ok(Value::Text(Arc::from(p[0].to_string())))
-        }),
-        vec![
-            Sample::new("(to-string 42)", "\"42\""),
-            Sample::new("(to-string (+ 1 2))", "\"3\""),
-            Sample::new("(to-string nil)", "\"nil\""),
-        ],
-    );
-
-    FlFunction::put_in_scope(
-        scope,
-        "file-io",
         "write-string-to-file",
         "Write the content of a string to a file. Use UTF-8 as encoding. Return nil.",
         vec![
