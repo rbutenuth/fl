@@ -94,7 +94,7 @@ pub fn add_assignment_functions(scope: &dyn Scope) {
         "Pattern matching with deconstruction of lists, defines the matched variables \
             in the current scope. Useful for functions which return a list of results. \
             The pattern is a list of names (with optional : followed by allowed types) \
-            and nested lists. Returns 1 if the value matches the pattern, otherwise 0 \
+            and nested lists. Returns true if the value matches the pattern, otherwise false \
             and nothing is defined. The variables must be unbound in current scope.",
         vec![
             Parameter::new_from_spec("pattern", "list of names and nested lists", "L").unwrap(),
@@ -106,7 +106,7 @@ pub fn add_assignment_functions(scope: &dyn Scope) {
             let value = p[1].as_list()?;
             let mut bindings = Vec::new();
             if !match_pattern(&target, &value, &mut bindings)? {
-                return Ok(Value::Integer(0));
+                return Ok(Value::Boolean(false));
             }
             let mut defined: Vec<&str> = Vec::new();
             for (key, types, v) in &bindings {
@@ -119,16 +119,16 @@ pub fn add_assignment_functions(scope: &dyn Scope) {
                 }
                 defined.push(key);
             }
-            Ok(Value::Integer(1))
+            Ok(Value::Boolean(true))
         }),
         vec![
-            Sample::new("(match-def (a b) '(42 43))", "1"),
+            Sample::new("(match-def (a b) '(42 43))", "true"),
             Sample::new(
                 "(list (match-def (a (b:i c)) '(42 (43 44))) a b c)",
-                "(1 42 43 44)",
+                "(true 42 43 44)",
             ),
-            Sample::new("(list (match-def (a b) '(42)) (eq a nil))", "(0 1)"),
-            Sample::new("(match-def (a (b c)) '(42 43))", "0"),
+            Sample::new("(list (match-def (a b) '(42)) (eq a nil))", "(false true)"),
+            Sample::new("(match-def (a (b c)) '(42 43))", "false"),
             Sample::new(
                 "(match-def (a a) '(1 2))",
                 "Error: \"a\" is already defined in scope",

@@ -8,16 +8,13 @@ use std::cmp::Ordering;
 use std::sync::Arc;
 
 fn bool_to_result(b: bool) -> Result<Value, FlError> {
-    if b {
-        Ok(Value::Integer(1))
-    } else {
-        Ok(Value::Integer(0))
-    }
+    Ok(Value::Boolean(b))
 }
 
 fn equals(left_value: &Value, right_value: &Value) -> bool {
     match (left_value, right_value) {
         (Value::Nil, Value::Nil) => true,
+        (Value::Boolean(left), Value::Boolean(right)) => left == right,
         (Value::Integer(left), Value::Integer(right)) => left == right,
         (Value::Real(left), Value::Real(right)) => left == right,
         (Value::Real(left), Value::Integer(right)) => *left == *right as f64,
@@ -35,6 +32,7 @@ fn compare(left_value: &Value, right_value: &Value) -> Option<Ordering> {
         (Value::Nil, Value::Nil) => Some(Ordering::Equal),
         (Value::Nil, _) => Some(Ordering::Less),
         (_, Value::Nil) => Some(Ordering::Greater),
+        (Value::Boolean(left), Value::Boolean(right)) => left.partial_cmp(right),
         (Value::Integer(left), Value::Integer(right)) => left.partial_cmp(right),
         (Value::Real(left), Value::Real(right)) => left.partial_cmp(right),
         (Value::Real(left), Value::Integer(right)) => left.partial_cmp(&(*right as f64)),
@@ -44,7 +42,7 @@ fn compare(left_value: &Value, right_value: &Value) -> Option<Ordering> {
     }
 }
 
-/// Register an ordering function: returns 1 if `test` accepts the ordering of left and right.
+/// Register an ordering function: returns true if `test` accepts the ordering of left and right.
 fn add_ordering_function(
     scope: &dyn Scope,
     name: &str,
@@ -58,8 +56,8 @@ fn add_ordering_function(
         name,
         comment,
         vec![
-            Parameter::new_from_spec("left", "left value to compare", "NIRTE").unwrap(),
-            Parameter::new_from_spec("right", "right value to compare", "NIRTE").unwrap(),
+            Parameter::new_from_spec("left", "left value to compare", "NBIRTE").unwrap(),
+            Parameter::new_from_spec("right", "right value to compare", "NBIRTE").unwrap(),
         ],
         false,
         Box::new(move |_scope: &Arc<dyn Scope>, p: &Vec<Value>| {
@@ -76,24 +74,27 @@ pub fn add_comparison_functions(scope: &dyn Scope) {
         "eq",
         "Compare two values for equality.",
         vec![
-            Parameter::new_from_spec("left", "left value to compare", "NIRTE").unwrap(),
-            Parameter::new_from_spec("right", "right value to compare", "NIRTE").unwrap(),
+            Parameter::new_from_spec("left", "left value to compare", "NBIRTE").unwrap(),
+            Parameter::new_from_spec("right", "right value to compare", "NBIRTE").unwrap(),
         ],
         false,
         Box::new(|_scope: &Arc<dyn Scope>, p: &Vec<Value>| bool_to_result(equals(&p[0], &p[1]))),
         vec![
-            Sample::new("(eq nil nil)", "1"),
-            Sample::new("(eq nil 1)", "0"),
-            Sample::new("(eq 1 nil)", "0"),
-            Sample::new("(eq 1 1)", "1"),
-            Sample::new("(eq 1 0)", "0"),
-            Sample::new("(eq 1.0 1)", "1"),
-            Sample::new("(eq 1 1.0)", "1"),
-            Sample::new("(eq \"foo\" \"foo\")", "1"),
-            Sample::new("(eq \"foo\" \"bar\")", "0"),
-            Sample::new("(eq \"foo\" 1)", "0"),
-            Sample::new("(eq 1 \"foo\")", "0"),
-            Sample::new("(eq 1 \"1\")", "0"),
+            Sample::new("(eq nil nil)", "true"),
+            Sample::new("(eq true true)", "true"),
+            Sample::new("(eq true false)", "false"),
+            Sample::new("(eq true 1)", "false"),
+            Sample::new("(eq nil 1)", "false"),
+            Sample::new("(eq 1 nil)", "false"),
+            Sample::new("(eq 1 1)", "true"),
+            Sample::new("(eq 1 0)", "false"),
+            Sample::new("(eq 1.0 1)", "true"),
+            Sample::new("(eq 1 1.0)", "true"),
+            Sample::new("(eq \"foo\" \"foo\")", "true"),
+            Sample::new("(eq \"foo\" \"bar\")", "false"),
+            Sample::new("(eq \"foo\" 1)", "false"),
+            Sample::new("(eq 1 \"foo\")", "false"),
+            Sample::new("(eq 1 \"1\")", "false"),
         ],
     );
 
@@ -103,24 +104,24 @@ pub fn add_comparison_functions(scope: &dyn Scope) {
         "ne",
         "Compare two values for not equality.",
         vec![
-            Parameter::new_from_spec("left", "left value to compare", "NIRTE").unwrap(),
-            Parameter::new_from_spec("right", "right value to compare", "NIRTE").unwrap(),
+            Parameter::new_from_spec("left", "left value to compare", "NBIRTE").unwrap(),
+            Parameter::new_from_spec("right", "right value to compare", "NBIRTE").unwrap(),
         ],
         false,
         Box::new(|_scope: &Arc<dyn Scope>, p: &Vec<Value>| bool_to_result(!equals(&p[0], &p[1]))),
         vec![
-            Sample::new("(ne nil nil)", "0"),
-            Sample::new("(ne nil 1)", "1"),
-            Sample::new("(ne 1 nil)", "1"),
-            Sample::new("(ne 1 1)", "0"),
-            Sample::new("(ne 1 0)", "1"),
-            Sample::new("(ne 1.0 1)", "0"),
-            Sample::new("(ne 1 1.0)", "0"),
-            Sample::new("(ne \"foo\" \"foo\")", "0"),
-            Sample::new("(ne \"foo\" \"bar\")", "1"),
-            Sample::new("(ne \"foo\" 1)", "1"),
-            Sample::new("(ne 1 \"foo\")", "1"),
-            Sample::new("(ne 1 \"1\")", "1"),
+            Sample::new("(ne nil nil)", "false"),
+            Sample::new("(ne nil 1)", "true"),
+            Sample::new("(ne 1 nil)", "true"),
+            Sample::new("(ne 1 1)", "false"),
+            Sample::new("(ne 1 0)", "true"),
+            Sample::new("(ne 1.0 1)", "false"),
+            Sample::new("(ne 1 1.0)", "false"),
+            Sample::new("(ne \"foo\" \"foo\")", "false"),
+            Sample::new("(ne \"foo\" \"bar\")", "true"),
+            Sample::new("(ne \"foo\" 1)", "true"),
+            Sample::new("(ne 1 \"foo\")", "true"),
+            Sample::new("(ne 1 \"1\")", "true"),
         ],
     );
 
@@ -130,17 +131,17 @@ pub fn add_comparison_functions(scope: &dyn Scope) {
         "Is the left value smaller than the right one?",
         |o| o == Ordering::Less,
         vec![
-            Sample::new("(lt nil nil)", "0"),
-            Sample::new("(lt nil 1)", "1"),
-            Sample::new("(lt 1 nil)", "0"),
-            Sample::new("(lt 1 1)", "0"),
-            Sample::new("(lt 1 0)", "0"),
-            Sample::new("(lt 0 1)", "1"),
-            Sample::new("(lt 1.0 1)", "0"),
-            Sample::new("(lt 1 1.0)", "0"),
-            Sample::new("(lt \"foo\" \"foo\")", "0"),
-            Sample::new("(lt \"a\" \"b\")", "1"),
-            Sample::new("(lt \"a\" 1)", "0"),
+            Sample::new("(lt nil nil)", "false"),
+            Sample::new("(lt nil 1)", "true"),
+            Sample::new("(lt 1 nil)", "false"),
+            Sample::new("(lt 1 1)", "false"),
+            Sample::new("(lt 1 0)", "false"),
+            Sample::new("(lt 0 1)", "true"),
+            Sample::new("(lt 1.0 1)", "false"),
+            Sample::new("(lt 1 1.0)", "false"),
+            Sample::new("(lt \"foo\" \"foo\")", "false"),
+            Sample::new("(lt \"a\" \"b\")", "true"),
+            Sample::new("(lt \"a\" 1)", "false"),
         ],
     );
 
@@ -150,17 +151,17 @@ pub fn add_comparison_functions(scope: &dyn Scope) {
         "Is the left value smaller than or equal to the right one?",
         |o| o != Ordering::Greater,
         vec![
-            Sample::new("(le nil nil)", "1"),
-            Sample::new("(le nil 1)", "1"),
-            Sample::new("(le 1 nil)", "0"),
-            Sample::new("(le 1 1)", "1"),
-            Sample::new("(le 1 0)", "0"),
-            Sample::new("(le 0 1)", "1"),
-            Sample::new("(le 1.0 1)", "1"),
-            Sample::new("(le 1 1.5)", "1"),
-            Sample::new("(le \"foo\" \"foo\")", "1"),
-            Sample::new("(le \"b\" \"a\")", "0"),
-            Sample::new("(le \"a\" 1)", "0"),
+            Sample::new("(le nil nil)", "true"),
+            Sample::new("(le nil 1)", "true"),
+            Sample::new("(le 1 nil)", "false"),
+            Sample::new("(le 1 1)", "true"),
+            Sample::new("(le 1 0)", "false"),
+            Sample::new("(le 0 1)", "true"),
+            Sample::new("(le 1.0 1)", "true"),
+            Sample::new("(le 1 1.5)", "true"),
+            Sample::new("(le \"foo\" \"foo\")", "true"),
+            Sample::new("(le \"b\" \"a\")", "false"),
+            Sample::new("(le \"a\" 1)", "false"),
         ],
     );
 
@@ -170,17 +171,17 @@ pub fn add_comparison_functions(scope: &dyn Scope) {
         "Is the left value greater than the right one?",
         |o| o == Ordering::Greater,
         vec![
-            Sample::new("(gt nil nil)", "0"),
-            Sample::new("(gt nil 1)", "0"),
-            Sample::new("(gt 1 nil)", "1"),
-            Sample::new("(gt 1 1)", "0"),
-            Sample::new("(gt 1 0)", "1"),
-            Sample::new("(gt 0 1)", "0"),
-            Sample::new("(gt 1.5 1)", "1"),
-            Sample::new("(gt 1 1.0)", "0"),
-            Sample::new("(gt \"foo\" \"foo\")", "0"),
-            Sample::new("(gt \"b\" \"a\")", "1"),
-            Sample::new("(gt \"a\" 1)", "0"),
+            Sample::new("(gt nil nil)", "false"),
+            Sample::new("(gt nil 1)", "false"),
+            Sample::new("(gt 1 nil)", "true"),
+            Sample::new("(gt 1 1)", "false"),
+            Sample::new("(gt 1 0)", "true"),
+            Sample::new("(gt 0 1)", "false"),
+            Sample::new("(gt 1.5 1)", "true"),
+            Sample::new("(gt 1 1.0)", "false"),
+            Sample::new("(gt \"foo\" \"foo\")", "false"),
+            Sample::new("(gt \"b\" \"a\")", "true"),
+            Sample::new("(gt \"a\" 1)", "false"),
         ],
     );
 
@@ -190,17 +191,17 @@ pub fn add_comparison_functions(scope: &dyn Scope) {
         "Is the left value greater than or equal to the right one?",
         |o| o != Ordering::Less,
         vec![
-            Sample::new("(ge nil nil)", "1"),
-            Sample::new("(ge nil 1)", "0"),
-            Sample::new("(ge 1 nil)", "1"),
-            Sample::new("(ge 1 1)", "1"),
-            Sample::new("(ge 1 0)", "1"),
-            Sample::new("(ge 0 1)", "0"),
-            Sample::new("(ge 1.0 1)", "1"),
-            Sample::new("(ge 1.5 1)", "1"),
-            Sample::new("(ge \"foo\" \"foo\")", "1"),
-            Sample::new("(ge \"a\" \"b\")", "0"),
-            Sample::new("(ge \"a\" 1)", "0"),
+            Sample::new("(ge nil nil)", "true"),
+            Sample::new("(ge nil 1)", "false"),
+            Sample::new("(ge 1 nil)", "true"),
+            Sample::new("(ge 1 1)", "true"),
+            Sample::new("(ge 1 0)", "true"),
+            Sample::new("(ge 0 1)", "false"),
+            Sample::new("(ge 1.0 1)", "true"),
+            Sample::new("(ge 1.5 1)", "true"),
+            Sample::new("(ge \"foo\" \"foo\")", "true"),
+            Sample::new("(ge \"a\" \"b\")", "false"),
+            Sample::new("(ge \"a\" 1)", "false"),
         ],
     );
 }

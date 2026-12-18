@@ -90,6 +90,7 @@ impl MapScope {
 
     /// `type_spec` is a String describing the parameter. One letter per type, with a special meaning for `E`
     /// * N: Nil
+    /// * B: Boolean
     /// * I: Integer
     /// * R: Real
     /// * L: List
@@ -104,6 +105,7 @@ impl MapScope {
         for letter in type_spec.as_ref().chars() {
             let value_type = match letter.to_ascii_uppercase() {
                 'N' => ValueType::Nil,
+                'B' => ValueType::Boolean,
                 'I' => ValueType::Integer,
                 'R' => ValueType::Real,
                 'L' => ValueType::List,

@@ -223,18 +223,18 @@ pub fn add_list_functions(scope: &dyn Scope) {
         ],
         false,
         Box::new(|scope: &Arc<dyn Scope>, p: &Vec<Value>|{
-            Ok(Value::Integer(if Engine::evaluate_to_boolean(&p[0], scope)? { 0 } else { 1 }))
+            Ok(Value::Boolean(!Engine::evaluate_to_boolean(&p[0], scope)?))
         }),
         vec![
-            Sample::new("(is-empty '(1 2 3 4))", "0"), 
-            Sample::new("(is-empty '())", "1"), 
-            Sample::new("(is-empty \"\")", "1"),
-            Sample::new("(is-empty \"foo\")", "0"),
-            Sample::new("(is-empty 'some-symbol)", "0"),
-            Sample::new("(is-empty 0)", "1"),
-            Sample::new("(is-empty 42)", "0"),
-            Sample::new("(is-empty 0.0)", "1"),
-            Sample::new("(is-empty 3.1415)", "0"),
+            Sample::new("(is-empty '(1 2 3 4))", "false"), 
+            Sample::new("(is-empty '())", "true"), 
+            Sample::new("(is-empty \"\")", "true"),
+            Sample::new("(is-empty \"foo\")", "false"),
+            Sample::new("(is-empty 'some-symbol)", "false"),
+            Sample::new("(is-empty 0)", "true"),
+            Sample::new("(is-empty 42)", "false"),
+            Sample::new("(is-empty 0.0)", "true"),
+            Sample::new("(is-empty 3.1415)", "false"),
             ]);
 
         FlFunction::put_in_scope(&*scope, 

@@ -151,6 +151,12 @@ impl Scanner {
             symbol_text.push(self.current_char());
             self.move_one_char();
         }
+        // The keywords true and false are tokens of their own, not symbols.
+        match symbol_text.as_str() {
+            "true" => return Token::new_with_pos(Type::TTrue, symbol_pos),
+            "false" => return Token::new_with_pos(Type::TFalse, symbol_pos),
+            _ => {}
+        }
         let opt_comment = if self.comment.len() > 0 {
             Some(Arc::from(self.comment.as_str()))
         } else {
@@ -470,6 +476,32 @@ mod tests {
         let next = sc.next().unwrap();
         assert_eq!(Position::anonymous(1, 1), next.position);
         assert_eq!(Type::TSymbol { value: Arc::from("-foo"), comment: Option::None }, next.t_type);
+    }
+
+    #[test]
+    fn test_true_and_false() {
+        let mut sc = Scanner::from_string("true false");
+        let next = sc.next().unwrap();
+        assert_eq!(Position::anonymous(1, 1), next.position);
+        assert_eq!(Type::TTrue, next.t_type);
+        let next = sc.next().unwrap();
+        assert_eq!(Position::anonymous(1, 6), next.position);
+        assert_eq!(Type::TFalse, next.t_type);
+        assert!(sc.next().is_none());
+    }
+
+    #[test]
+    fn test_true_and_false_in_list() {
+        assert_eq!("(,true,false,)", scan_and_collect("(true false)"));
+    }
+
+    #[test]
+    fn test_symbols_starting_with_true_or_false_are_symbols() {
+        for name in ["truex", "xtrue", "falsey", "True", "FALSE", "true-ish"] {
+            let mut sc = Scanner::from_string(name);
+            let next = sc.next().unwrap();
+            assert_eq!(Type::TSymbol { value: Arc::from(name), comment: Option::None }, next.t_type);
+        }
     }
 
     #[test]

@@ -41,6 +41,8 @@ impl Parser {
         match token.t_type {
             TLeftParen => self.list(position),
             TQuote => self.quote(position),
+            TTrue => Ok(self.boolean(true)),
+            TFalse => Ok(self.boolean(false)),
             TInteger { value } => Ok(self.integer(value)),
             TReal { value } => Ok(self.real(value)),
             TSymbol { value, comment } => Ok(self.symbol(value, comment, Some(position))),
@@ -83,6 +85,11 @@ impl Parser {
     ) -> Value {
         self.fetch_next_token();
         Value::Symbol(Symbol::new(&symbol, comment.as_deref(), position))
+    }
+
+    fn boolean(&mut self, value: bool) -> Value {
+        self.fetch_next_token();
+        Value::Boolean(value)
     }
 
     fn text(&mut self, text: Arc<str>) -> Value {
@@ -147,6 +154,16 @@ mod tests {
     fn test_integer_constant() {
         let mut p = Parser::parser_from_string("42");
         assert_eq!(Value::Integer(42), p.next().unwrap().unwrap());
+    }
+
+    #[test]
+    fn test_boolean_constants() {
+        let mut p = Parser::parser_from_string("true false (true false) 1");
+        assert_eq!(Value::Boolean(true), p.next().unwrap().unwrap());
+        assert_eq!(Value::Boolean(false), p.next().unwrap().unwrap());
+        assert_eq!("(true false)", p.next().unwrap().unwrap().to_string());
+        assert_eq!(Value::Integer(1), p.next().unwrap().unwrap());
+        assert!(p.next().is_none());
     }
 
     #[test]

@@ -73,6 +73,7 @@ impl Engine {
     pub fn evaluate_to_boolean(p: &Value, scope:&Arc<dyn Scope>) -> Result<bool, FlError> {
         match p {
             Value::Nil => Ok(false),
+            Value::Boolean(b) => Ok(*b),
             Value::Integer(i) => Ok(*i != 0),
             Value::Real(f) => Ok(*f != 0.0),
             Value::List(list) => Ok(!list.is_empty()),

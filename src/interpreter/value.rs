@@ -84,6 +84,7 @@ impl FlLazy {
 #[derive(Debug)]
 pub enum Value {
     Nil,
+    Boolean(bool),
     Integer(i64),
     Real(f64),
     List(FlList),
@@ -99,6 +100,7 @@ impl Clone for Value {
     fn clone(&self) -> Self {
         match self {
             Self::Nil => Self::Nil,
+            Self::Boolean(b) => Self::Boolean(*b),
             Self::Integer(i) => Self::Integer(*i),
             Self::Real(f) => Self::Real(*f),
             Self::Symbol(s) => Self::Symbol(s.clone()),
@@ -117,6 +119,7 @@ impl Clone for Value {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ValueType {
     Nil,
+    Boolean,
     Integer,
     Real,
     List,
@@ -128,8 +131,9 @@ pub enum ValueType {
 
 impl ValueType {
     /// All types, in declaration order.
-    pub const ALL: [ValueType; 8] = [
+    pub const ALL: [ValueType; 9] = [
         ValueType::Nil,
+        ValueType::Boolean,
         ValueType::Integer,
         ValueType::Real,
         ValueType::List,
@@ -152,6 +156,7 @@ impl ValueTypes {
     pub const ALL: ValueTypes = ValueTypes((1 << (ValueType::Function as u16 + 1)) - 1);
 
     pub const NIL: ValueTypes = ValueTypes::single(ValueType::Nil);
+    pub const BOOLEAN: ValueTypes = ValueTypes::single(ValueType::Boolean);
     pub const INTEGER: ValueTypes = ValueTypes::single(ValueType::Integer);
     pub const REAL: ValueTypes = ValueTypes::single(ValueType::Real);
     /// Integer or Real.
@@ -226,12 +231,13 @@ impl fmt::Display for ValueTypes {
     }
 }
 
-/// Does only work for "simple" types: Nil, Integer, Real, Text, Symbol, Function.
+/// Does only work for "simple" types: Nil, Boolean, Integer, Real, Text, Symbol, Function.
 /// All others are always considered as not equal.
 impl PartialEq for Value {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
             (Value::Nil, Value::Nil) => true,
+            (Value::Boolean(s), Value::Boolean(o)) => s == o,
             (Value::Integer(s), Value::Integer(o)) => s == o,
             (Value::Real(s), Value::Real(o)) => s == o,
             (Value::Text(s), Value::Text(o)) => s == o,
@@ -246,6 +252,7 @@ impl Value {
     pub fn evaluates_to_self(&self) -> bool {
         match self {
             Value::Nil => true,
+            Value::Boolean(_) => true,
             Value::Integer(_) => true,
             Value::Real(_) => true,
             Value::List(_) => false,
@@ -261,6 +268,7 @@ impl Value {
     pub fn as_value_type(&self) -> Result<ValueType, FlError> {
         match self {
             Value::Nil => Ok(ValueType::Nil),
+            Value::Boolean(_) => Ok(ValueType::Boolean),
             Value::Integer(_) => Ok(ValueType::Integer),
             Value::Real(_) => Ok(ValueType::Real),
             Value::List(_) => Ok(ValueType::List),
@@ -270,6 +278,13 @@ impl Value {
             Value::Function(_) => Ok(ValueType::Function),
             Value::Lazy(l) => l.evaluate()?.as_value_type(),
             Value::Parameter(_p) => Err(FlError::new("Can't determine type of parameter.")),
+        }
+    }
+
+    pub fn as_boolean(&self) -> Result<bool, FlError> {
+        match self {
+            Value::Boolean(b) => Ok(*b),
+            _ => Err(FlError::new(format!("Not a boolean: {:?}", self))),
         }
     }
 
@@ -412,6 +427,7 @@ impl fmt::Display for Value {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Value::Nil => write!(f, "nil")?,
+            Value::Boolean(b) => write!(f, "{}", b)?,
             Value::Integer(i) => write!(f, "{}", i)?,
             Value::Real(d) => write!(f, "{}", d)?,
             Value::List(list) => Value::fmt_list(f, list)?,
@@ -644,5 +660,22 @@ mod tests {
         fn assert_send_sync<T: Send + Sync>() {}
         assert_send_sync::<Value>();
         assert_send_sync::<ValueTypes>();
+    }
+
+    #[test]
+    fn boolean() {
+        let t = Value::Boolean(true);
+        assert_eq!("true", t.to_string());
+        assert_eq!("false", Value::Boolean(false).to_string());
+        assert_eq!(Ok(ValueType::Boolean), t.as_value_type());
+        assert_eq!(Ok(true), t.as_boolean());
+        assert!(Value::Integer(1).as_boolean().is_err());
+        assert_eq!(t, t.clone());
+        assert_ne!(t, Value::Boolean(false));
+        assert_ne!(t, Value::Integer(1));
+        assert!(t.evaluates_to_self());
+        assert!(ValueTypes::BOOLEAN.contains(ValueType::Boolean));
+        assert!(!ValueTypes::NUMBER.contains(ValueType::Boolean));
+        assert!(ValueTypes::ALL.contains(ValueType::Boolean));
     }
 }

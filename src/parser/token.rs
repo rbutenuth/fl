@@ -6,6 +6,8 @@ pub enum Type {
     TLeftParen,
     TRightParen,
     TQuote,
+    TTrue,
+    TFalse,
     TInteger {
         value: i64,
     },
@@ -30,6 +32,8 @@ impl Display for Type {
             Self::TLeftParen => write!(f, "("),
             Self::TRightParen => write!(f, ")"),
             Self::TQuote => write!(f, "'"),
+            Self::TTrue => write!(f, "true"),
+            Self::TFalse => write!(f, "false"),
             Self::TInteger { value } => write!(f, "{}", value),
             Self::TReal { value } => write!(f, "{}", value),
             Self::TSymbol{ value, comment} => match comment {
