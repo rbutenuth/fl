@@ -19,6 +19,19 @@ pub trait Scope: Send + Sync {
     /// If this is a ParameterScope, return it. Otherwise search the chain up.
     fn parameter_scope(&self) -> Option<&ParameterScope>;
 
+    /// If this is a MapScope, return it. Otherwise return the nearest MapScope up the chain.
+    fn map_scope(&self) -> Option<&MapScope>;
+
+    /// Try to find the scope of the object we are running in. In case we art not in a
+    /// suitable scope, fall back to other scope, e.g. global scope.
+    /// Details:
+    /// If this is the global scope (no next), return it.
+    /// If it is a parameter scope, return the nearest MapScope up the chain.
+    /// In case there is no MapScope, return None.
+    /// If this is a MapScope (e.g. an inner scope in a function), walk up to the next
+    /// ParameterScope and then to the nearest MapScope above it.
+    fn object_scope(&self) -> Option<&MapScope>;
+
     /// Define a value in this scope.
     /// Returns an error when this scope already has a mapping for the key.
     /// types determines which values are allowed.
@@ -157,6 +170,19 @@ impl Scope for MapScope {
         self.next.as_ref()?.parameter_scope()
     }
 
+    fn map_scope(&self) -> Option<&MapScope> {
+        Some(self)
+    }
+
+    fn object_scope(&self) -> Option<&MapScope> {
+        match self.parameter_scope() {
+            // Inner scope of a function: continue above the function's parameter scope.
+            Some(parameter_scope) => parameter_scope.object_scope(),
+            // No function in the chain: this scope is the global / object scope itself.
+            None => Some(self),
+        }
+    }
+
     fn define(&self, key: &str, types: ValueTypes, value: Value) -> Result<(), FlError> {
         Parameter::check(types, key, &value)?;
         let mut map = self.map.write().expect("scope lock poisoned");
@@ -268,6 +294,23 @@ pub mod tests {
 
     fn define_untyped(scope: &dyn Scope, key: &str, value: Value) {
         scope.define(key, ValueTypes::ALL, value).unwrap();
+    }
+
+    #[test]
+    fn object_scope_of_map_scopes() {
+        let global = Arc::new(MapScope::new(None));
+        let local = MapScope::new(Some(global.clone()));
+        assert!(std::ptr::eq(global.as_ref(), global.object_scope().unwrap()));
+        assert!(std::ptr::eq(&local, local.object_scope().unwrap()));
+    }
+
+    #[test]
+    fn object_scope_is_nearest_map_scope() {
+        let global = Arc::new(MapScope::new(None));
+        let class = Arc::new(MapScope::new(Some(global.clone())));
+        let params = ParameterScope::new(class.clone(), Arc::new(HashMap::new()), vec![], Arc::new(vec![]));
+        let inner = MapScope::new(Some(Arc::new(params)));
+        assert!(std::ptr::eq(class.as_ref(), inner.object_scope().unwrap()));
     }
 
     #[test]

@@ -57,6 +57,14 @@ impl Scope for ParameterScope {
         Some(self)
     }
 
+    fn map_scope(&self) -> Option<&MapScope> {
+        self.next()?.map_scope()
+    }
+
+    fn object_scope(&self) -> Option<&MapScope> {
+        self.map_scope()
+    }
+
     fn define(&self, key: &str, types: ValueTypes, value: Value) -> Result<(), FlError> {
         self.reject_parameter(key, || self.map_scope.define(key, types, value))
     }
