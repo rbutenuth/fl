@@ -437,7 +437,7 @@ impl Value {
         }
         let function_expression = elements.remove(0);
         match function_expression.evaluate(&dict_scope)? {
-            Value::Function(function) => function.evaluate_arguments_and_call(&dict_scope, elements),
+            Value::Function(function) => function.evaluate_arguments_and_call_bound(&dict_scope, elements),
             other => Err(FlError::new(format!(
                 "Second element of a list starting with a dict must evaluate to a Function, but got {:?}",
                 other.as_value_type()

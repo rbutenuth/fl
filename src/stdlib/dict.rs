@@ -290,6 +290,11 @@ pub fn add_dict_functions(scope: &dyn Scope) {
                 "(list (def-object o (def a 1)) (dict-get o \"a\"))",
                 "(nil 1)",
             ),
+            // A function is bound to the object it is called on, not to where it was defined.
+            Sample::new(
+                "(list (def-function get-x () x) (def-object d (def x 7)) (d get-x))",
+                "(<function get-x> nil 7)",
+            ),
         ],
     );
 }

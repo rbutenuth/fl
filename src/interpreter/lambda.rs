@@ -53,6 +53,22 @@ struct LambdaCallable {
 
 impl Callable for LambdaCallable {
     fn call(&self, caller_scope: &Arc<dyn Scope>, args: &Vec<Value>) -> Result<Value, FlError> {
+        self.run(caller_scope, &self.defining_scope, args)
+    }
+
+    fn call_bound(&self, object: &Arc<dyn Scope>, args: &Vec<Value>) -> Result<Value, FlError> {
+        self.run(object, object, args)
+    }
+}
+
+impl LambdaCallable {
+    /// Run the body in a new parameter scope on top of `parent`.
+    fn run(
+        &self,
+        caller_scope: &Arc<dyn Scope>,
+        parent: &Arc<dyn Scope>,
+        args: &Vec<Value>,
+    ) -> Result<Value, FlError> {
         // Eager arguments are already evaluated by the caller, all others become lazy.
         let prepare = |arg: &Value, types: ValueTypes, name: String, eager: bool| {
             if eager {
@@ -84,7 +100,7 @@ impl Callable for LambdaCallable {
                 .collect()
         };
         let parameter_scope = ParameterScope::new(
-            self.defining_scope.clone(),
+            parent.clone(),
             self.name_to_index.clone(),
             self.parameters.iter().map(|p| p.types()).collect(),
             Arc::new(parameters),

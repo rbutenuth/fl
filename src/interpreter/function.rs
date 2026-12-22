@@ -8,6 +8,17 @@ use crate::{FlError, Position, Value, ValueType, ValueTypes};
 
 pub trait Callable: Send + Sync {
     fn call(&self, scope: &Arc<dyn Scope>, parameters: &Vec<Value>) -> Result<Value, FlError>;
+
+    /// Call as a method of `object` (a dict): arguments are evaluated in `object` and
+    /// the body of the function runs on top of `object` instead of its defining scope.
+    /// Callables which have no body of their own just do a normal call.
+    fn call_bound(
+        &self,
+        object: &Arc<dyn Scope>,
+        parameters: &Vec<Value>,
+    ) -> Result<Value, FlError> {
+        self.call(object, parameters)
+    }
 }
 
 /// Closures (and function pointers) with the right signature are callables.
@@ -277,6 +288,25 @@ impl FlFunction {
         scope: &Arc<dyn Scope>,
         arguments: Vec<Value>,
     ) -> Result<Value, FlError> {
+        self.evaluate_arguments_and_call_with(scope, arguments, false)
+    }
+
+    /// Like `evaluate_arguments_and_call`, but as a method of the dict `object`:
+    /// the arguments are evaluated in `object` and the function body sees `object`.
+    pub fn evaluate_arguments_and_call_bound(
+        self: &Arc<Self>,
+        object: &Arc<dyn Scope>,
+        arguments: Vec<Value>,
+    ) -> Result<Value, FlError> {
+        self.evaluate_arguments_and_call_with(object, arguments, true)
+    }
+
+    fn evaluate_arguments_and_call_with(
+        self: &Arc<Self>,
+        scope: &Arc<dyn Scope>,
+        arguments: Vec<Value>,
+        bound: bool,
+    ) -> Result<Value, FlError> {
         let mut parameters = Vec::with_capacity(arguments.len());
         for (i, argument) in arguments.into_iter().enumerate() {
             let eager = self
@@ -290,7 +320,7 @@ impl FlFunction {
                 argument
             });
         }
-        self.call(scope, parameters)
+        self.call_with(scope, parameters, bound)
     }
 
     pub fn make_lazy(
@@ -353,6 +383,24 @@ impl FlFunction {
         scope: &Arc<dyn Scope>,
         parameters: Vec<Value>,
     ) -> Result<Value, FlError> {
+        self.call_with(scope, parameters, false)
+    }
+
+    /// `bound`: `scope` is the dict the function is called on, see `Callable::call_bound`.
+    /// (A curried function, created when too few parameters are given, is not bound.)
+    fn call_with(
+        self: &Arc<Self>,
+        scope: &Arc<dyn Scope>,
+        parameters: Vec<Value>,
+        bound: bool,
+    ) -> Result<Value, FlError> {
+        let invoke = |parameters: &Vec<Value>| {
+            if bound {
+                self.callable.call_bound(scope, parameters)
+            } else {
+                self.callable.call(scope, parameters)
+            }
+        };
         // Can not underflow: vararg only possible if there is at least one parameter.
         let expected = if self.is_vararg {
             self.parameters.len() - 1
@@ -368,12 +416,12 @@ impl FlFunction {
             }
         }
         if given == expected {
-            self.callable.call(scope, &parameters)
+            invoke(&parameters)
         } else if given < expected {
             self.create_curry_function(scope, parameters, expected)
         } else {
             if self.is_vararg {
-                self.callable.call(scope, &parameters)
+                invoke(&parameters)
             } else {
                 Err(FlError::new(format!(
                     "Function {} expects {} paramaters, but is called with {}",
