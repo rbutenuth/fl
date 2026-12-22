@@ -1,10 +1,18 @@
 #!/home/butenuth/rust/fl/target/debug/fl
 
-(def-function crash (n)
-   (if-else (le n 1)
-       (/ 1 0)
-       (* n (crash (- n 1)))
-   )
+(def-object car
+    (def-function new (color brand)
+        (object 
+            (def this.color color)
+            (def this.brand brand)
+        )
+    )
+
+    (def-function as-json ()
+        (to-json (dict "Marke" "T" this.brand "Farbe" "T" this.color))
+    )
 )
 
-(crash 3)
+(def ford (car new "black" "ford"))
+
+(ford as-json)

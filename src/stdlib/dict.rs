@@ -2,7 +2,7 @@ use std::sync::Arc;
 use crate::interpreter::function::{Parameter, Sample};
 use crate::interpreter::scope::MapScope;
 use crate::list::FlList;
-use crate::{FlError, Value, interpreter::{FlFunction, Scope}};
+use crate::{FlError, Value, ValueTypes, interpreter::{FlFunction, Scope}};
 
 
 pub fn add_dict_functions(scope: &dyn Scope) {
@@ -239,6 +239,57 @@ pub fn add_dict_functions(scope: &dyn Scope) {
         vec![
             Sample::new("(dict-size (dict \"a\" \"\" 1 \"b\" \"\" 2))", "2"),
             Sample::new("(dict-size (dict))", "0"),
+        ],
+    );
+
+    FlFunction::put_in_scope(
+        &*scope,
+        "dict",
+        "object",
+        "Create a new object. This is a dictionary with the current scope as parent. \
+            The expressions are evaluated in the new dictionary, the result is the dictionary.",
+        vec![Parameter::new_from_spec("code", "Expressions to evaluate in the new object", "").unwrap()],
+        true,
+        Box::new(|scope: &Arc<dyn Scope>, p: &Vec<Value>| {
+            let dict = Arc::new(MapScope::new(Some(Arc::clone(scope))));
+            let object_scope: Arc<dyn Scope> = dict.clone();
+            for expression in p {
+                expression.evaluate(&object_scope)?;
+            }
+            Ok(Value::Dict(dict))
+        }),
+        vec![
+            Sample::new("(dict-get (object (def a 1)) \"a\")", "1"),
+            Sample::new("(dict-size (object))", "0"),
+        ],
+    );
+
+    FlFunction::put_in_scope(
+        &*scope,
+        "dict",
+        "def-object",
+        "Shortcut for (def name:D (object code...)): Create a new object and define it \
+            under the given name in the current scope. Returns nil",
+        vec![
+            Parameter::new_from_spec("name", "name of the object", "S").unwrap(),
+            Parameter::new_from_spec("code", "Expressions to evaluate in the new object", "").unwrap(),
+        ],
+        true,
+        Box::new(|scope: &Arc<dyn Scope>, p: &Vec<Value>| {
+            let name = p[0].as_identifier()?;
+            let dict = Arc::new(MapScope::new(Some(Arc::clone(scope))));
+            let object_scope: Arc<dyn Scope> = dict.clone();
+            for expression in &p[1..] {
+                expression.evaluate(&object_scope)?;
+            }
+            scope.define(&name, ValueTypes::DICT, Value::Dict(dict))?;
+            Ok(Value::Nil)
+        }),
+        vec![
+            Sample::new(
+                "(list (def-object o (def a 1)) (dict-get o \"a\"))",
+                "(nil 1)",
+            ),
         ],
     );
 }

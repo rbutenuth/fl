@@ -10,7 +10,8 @@ struct CharWithPosition {
     value: char,
 }
 
-const NON_SYMBOL_CHARS: &str = "'\"()[] {};";
+// Additionally, all whitespace is a non symbol character
+const NON_SYMBOL_CHARS: &str = "'\"()[]{};";
 
 pub struct Scanner {
     position: Position, // The position of the next character we read.
@@ -115,7 +116,9 @@ impl Scanner {
     }
 
     fn current_char_is_symbol_char(&mut self) -> bool {
-        !self.eof() && !NON_SYMBOL_CHARS.contains(self.current_char())
+        !self.eof()
+            && !self.current_char().is_whitespace()
+            && !NON_SYMBOL_CHARS.contains(self.current_char())
     }
 
     fn skip_rest_of_line(&mut self) -> String {

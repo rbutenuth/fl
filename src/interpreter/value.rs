@@ -2,7 +2,7 @@ use std::format;
 use std::sync::Mutex;
 use std::{fmt, sync::Arc};
 
-use crate::FlError;
+use crate::{FlError, Position};
 use crate::interpreter::lambda::ParameterPlaceholder;
 use crate::interpreter::scope::MapScope;
 use crate::interpreter::{FlFunction, Parameter, Scope, Symbol};
@@ -385,19 +385,14 @@ impl Value {
         };
 
         match first.evaluate(scope)? {
-            Value::Function(function) => function
-                .evaluate_arguments_and_call(scope, elements.collect())
-                .map_err(|error| match position {
-                    Some(position) => {
-                        let (message, id) = (error.message.clone(), error.id());
-                        if error.position.line() > 0 && error.position.column() > 0 {
-                            FlError::with_cause_and_id(message, error, id).with_position(position)
-                        } else {
-                            FlError::new_with_id(message, id).with_position(position)
-                        }
-                    }
-                    None => error,
-                }),
+            Value::Dict(dict) => Self::add_call_position(
+                Self::evaluate_dict(&dict, elements.collect()),
+                position,
+            ),
+            Value::Function(function) => Self::add_call_position(
+                function.evaluate_arguments_and_call(scope, elements.collect()),
+                position,
+            ),
             other => {
                 let error = FlError::new(format!(
                     "First element of a list must evaluate to a Function, but got {:?}",
@@ -408,6 +403,45 @@ impl Value {
                     None => error,
                 })
             }
+        }
+    }
+
+    /// On error, wrap it with the position of the call (if known), so the call
+    /// becomes part of the stack trace.
+    fn add_call_position(
+        result: Result<Value, FlError>,
+        position: Option<Position>,
+    ) -> Result<Value, FlError> {
+        result.map_err(|error| match position {
+            Some(position) => {
+                let (message, id) = (error.message.clone(), error.id());
+                if error.position.line() > 0 && error.position.column() > 0 {
+                    FlError::with_cause_and_id(message, error, id).with_position(position)
+                } else {
+                    FlError::new_with_id(message, id).with_position(position)
+                }
+            }
+            None => error,
+        })
+    }
+
+    /// The list started with an expression evaluating to a dict: The first of the
+    /// remaining elements is evaluated within the dict and must evaluate to a Function.
+    /// The function is called with the other elements as parameters, in the scope of the dict.
+    fn evaluate_dict(dict: &Arc<MapScope>, mut elements: Vec<Value>) -> Result<Value, FlError> {
+        let dict_scope: Arc<dyn Scope> = dict.clone();
+        if elements.is_empty() {
+            return Err(FlError::new(
+                "A dict at the start of a list must be followed by a function",
+            ));
+        }
+        let function_expression = elements.remove(0);
+        match function_expression.evaluate(&dict_scope)? {
+            Value::Function(function) => function.evaluate_arguments_and_call(&dict_scope, elements),
+            other => Err(FlError::new(format!(
+                "Second element of a list starting with a dict must evaluate to a Function, but got {:?}",
+                other.as_value_type()
+            ))),
         }
     }
 
