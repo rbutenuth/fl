@@ -51,7 +51,7 @@ fn to_json(value: &Value) -> Result<Json, FlError> {
             Json::Object(members)
         }
         Value::Lazy(lazy) => to_json(&lazy.evaluate()?)?,
-        Value::Symbol(_) | Value::Function(_) | Value::Parameter(_) => {
+        _ => {
             return Err(FlError::new(format!("Can't convert {} to JSON", value)));
         }
     })
