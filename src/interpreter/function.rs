@@ -336,48 +336,6 @@ impl FlFunction {
         }
     }
 
-    fn create_curry_function(
-        self: &Arc<Self>,
-        scope: &Arc<dyn Scope>,
-        parameters: Vec<Value>,
-        expected: usize,
-    ) -> Result<Value, FlError> {
-        let missing = expected - parameters.len();
-        // The specs of the parameters not yet given. For a vararg function this includes
-        // the vararg parameter, so the curried function is still a valid vararg function.
-        let missing_parameters: Vec<Parameter> = self.parameters[parameters.len()..].to_vec();
-
-        // The arguments already given: eager ones are already evaluated, all others become lazy.
-        let given_arguments: Vec<Value> = parameters
-            .iter()
-            .zip(self.parameters.iter())
-            .map(|(value, spec)| {
-                if spec.eager {
-                    value.clone()
-                } else {
-                    Self::make_lazy(value.clone(), spec.types, spec.name.clone(), scope)
-                }
-            })
-            .collect();
-
-        let function = Arc::clone(self);
-        Ok(Value::Function(Arc::new(Self::new(
-            self.position.clone(),
-            self.package.clone(),
-            format!("{}-curry-{}", self.name, missing),
-            self.comment.clone(),
-            Arc::new(missing_parameters),
-            self.is_vararg,
-            Box::new(move |scope: &Arc<dyn Scope>, p: &Vec<Value>| {
-                // The given arguments come first, followed by the ones of this call.
-                let mut all = given_arguments.clone();
-                all.extend(p.iter().cloned());
-                function.call(scope, all)
-            }),
-            Vec::new(),
-        ))))
-    }
-
     pub fn call(
         self: &Arc<Self>,
         scope: &Arc<dyn Scope>,
@@ -418,7 +376,10 @@ impl FlFunction {
         if given == expected {
             invoke(&parameters)
         } else if given < expected {
-            self.create_curry_function(scope, parameters, expected)
+            Err(FlError::new(format!(
+                "Function {} expects {} paramaters, but is called with {}",
+                self.name, expected, given
+            )))
         } else {
             if self.is_vararg {
                 invoke(&parameters)
@@ -487,37 +448,6 @@ mod tests {
         let scope: Arc<dyn Scope> = Arc::new(MapScope::new(None));
 
         let result = function(false).call(&scope, vec![Value::Integer(7)]);
-
-        assert_eq!(Ok(Value::Integer(7)), result);
-    }
-
-    #[test]
-    fn too_few_parameters_create_a_curried_function() {
-        let scope: Arc<dyn Scope> = Arc::new(MapScope::new(None));
-        let subtract = Arc::new(FlFunction::new(
-            Position::anonymous_start(),
-            "p",
-            "subtract",
-            "",
-            Arc::new(vec![
-                Parameter::new("a", "", ValueTypes::ALL, true),
-                Parameter::new("b", "", ValueTypes::ALL, true),
-            ]),
-            false,
-            Box::new(
-                |_scope: &Arc<dyn Scope>, p: &Vec<Value>| match (&p[0], &p[1]) {
-                    (Value::Integer(a), Value::Integer(b)) => Ok(Value::Integer(a - b)),
-                    _ => Err(FlError::new("integers expected")),
-                },
-            ),
-            Vec::new(),
-        ));
-
-        let curried = subtract.call(&scope, vec![Value::Integer(10)]).unwrap();
-        let Value::Function(curried) = curried else {
-            panic!("expected a function")
-        };
-        let result = curried.call(&scope, vec![Value::Integer(3)]);
 
         assert_eq!(Ok(Value::Integer(7)), result);
     }

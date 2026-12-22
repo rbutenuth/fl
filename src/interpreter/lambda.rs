@@ -251,7 +251,6 @@ pub fn add_lambda_functions(scope: &dyn Scope) {
             Sample::new("((lambda (x y...) (list x y)) 1)", "(1 ())"),
             Sample::new("((lambda (x y...) (list x y)) 1 2)", "(1 (2))"),
             Sample::new("((lambda (x y...) (list x y)) 1 2 3)", "(1 (2 3))"),
-            Sample::new("(((lambda (x y) (+ x y)) 1) 2)", "3"), // Currying
         ],
     );
 
@@ -318,7 +317,6 @@ pub fn add_lambda_functions(scope: &dyn Scope) {
                 "((lambda-dynamic (list 'x) (list (list '* 'x 3))) 4)",
                 "12",
             ),
-            Sample::new("(((lambda-dynamic '(x y) '((+ x y))) 1) 2)", "3"), // Currying
             Sample::new(
                 "(lambda-dynamic 1 '())",
                 "Error: Variable parameter-list expects List, but got Integer",
